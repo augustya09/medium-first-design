@@ -1,0 +1,947 @@
+#!/usr/bin/env python3
+"""eye.py: look at a design, measure it, and prove nothing was lost.
+
+  eye.py look PAGE... --out DIR [--widths 1440,390] [--size 1080x1350]
+                      [--dark] [--still] [--no-images]
+  eye.py measure PAGE --medium MEDIUM [--widths ...] [--size ...] [--dark] [--json]
+  eye.py keep save PAGE FILE.json
+  eye.py keep check FILE.json PAGE [--allow "old text"]...
+  eye.py compare BEFORE_DIR AFTER_DIR --out sheet.png
+
+  Add --do "JAVASCRIPT" to look, measure or keep to reach a state behind a
+  click first: --do "document.querySelector('#menu').click()"
+
+PAGE is a file or a URL. MEDIUM is one of: website, product, phone, print,
+social, slides, email. Needs Python 3.8+ and Chrome, Chromium, Edge or Brave.
+Nothing to install. Exit codes: 0 fine, 1 something to fix, 2 couldn't run.
+"""
+import argparse
+import base64
+import collections
+import functools
+import http.server
+import json
+import math
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unicodedata
+import urllib.parse
+
+HERE = pathlib.Path(__file__).resolve().parent
+
+# Minimum text and headline sizes. "px" is absolute; "share" is a share of the
+# canvas width (of the shorter side for print), because a poster has no fixed
+# pixel size. See references/media/*.md for where the numbers come from.
+MEDIA = {
+    "website": {"widths": [1440, 390], "min_px": 12, "body_px": 16},
+    "product": {"widths": [1440, 390], "min_px": 11, "body_px": 14},
+    "phone": {"widths": [390], "min_px": 11, "body_px": 16},
+    "email": {"widths": [700, 390], "min_px": 12, "body_px": 14},
+    "print": {"size": (1191, 1684), "min_share": .012, "head_share": .07},
+    "social": {"size": (1080, 1350), "min_share": .0259, "head_share": .065},
+    "slides": {"size": (1920, 1080), "min_share": .0125, "head_share": .03},
+}
+SCREEN = ("website", "product", "phone")
+FIXED = ("print", "social", "slides")
+SETTLE_MS = 1200  # time for opening animations to finish
+
+
+class EyeError(Exception):
+    """Something the person running the tool can fix; shown as one line."""
+
+
+# ---------------------------------------------------------------- Chrome
+
+def find_chrome():
+    home = pathlib.Path.home()
+    named = [os.environ.get("EYE_CHROME"), os.environ.get("CHROME_PATH")]
+    fixed = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    ]
+    on_path = [shutil.which(n) for n in (
+        "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+        "microsoft-edge", "brave-browser", "chrome")]
+    cached = []
+    for root in (home / ".cache/ms-playwright", home / "Library/Caches/ms-playwright",
+                 pathlib.Path("/opt/pw-browsers"), pathlib.Path("/ms-playwright")):
+        if root.is_dir():
+            for pattern in ("chromium-*/chrome-linux*/chrome",
+                            "chromium-*/chrome-mac*/*.app/Contents/MacOS/*",
+                            "chromium_headless_shell-*/chrome-*/headless_shell",
+                            "chromium_headless_shell-*/chrome-*/chrome-headless-shell"):
+                cached += sorted(map(str, root.glob(pattern)), reverse=True)
+    for path in named + fixed + on_path + cached:
+        if path and os.path.exists(path):
+            return path
+    raise EyeError("No Chrome, Chromium, Edge or Brave found. Install one, or set "
+                   "EYE_CHROME to its full path.")
+
+
+class _Socket:
+    """Just enough WebSocket to talk to Chrome on this machine."""
+
+    def __init__(self, port, path):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((
+            f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
+            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+        self.buf = b""
+        while b"\r\n\r\n" not in self.buf:
+            self._fill()
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise EyeError("Chrome refused the connection.")
+
+    def _fill(self):
+        data = self.sock.recv(1 << 20)
+        if not data:
+            raise EyeError("Chrome closed unexpectedly.")
+        self.buf += data
+
+    def _take(self, n):
+        if len(self.buf) < n:
+            parts, have = [self.buf], len(self.buf)
+            while have < n:
+                data = self.sock.recv(1 << 20)
+                if not data:
+                    raise EyeError("Chrome closed unexpectedly.")
+                parts.append(data)
+                have += len(data)
+            self.buf = b"".join(parts)
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def send(self, text, opcode=1):
+        data = text.encode() if isinstance(text, str) else text
+        n = len(data)
+        head = bytes([0x80 | opcode])
+        if n < 126:
+            head += bytes([0x80 | n])
+        elif n < 65536:
+            head += bytes([0x80 | 126]) + n.to_bytes(2, "big")
+        else:
+            head += bytes([0x80 | 127]) + n.to_bytes(8, "big")
+        # A zero mask is valid, and Chrome is on this machine.
+        self.sock.sendall(head + b"\0\0\0\0" + data)
+
+    def recv(self):
+        message = b""
+        while True:
+            a, b = self._take(2)
+            n = b & 0x7F
+            if n == 126:
+                n = int.from_bytes(self._take(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self._take(8), "big")
+            data, opcode = self._take(n), a & 0x0F
+            if opcode == 8:
+                raise EyeError("Chrome closed unexpectedly.")
+            if opcode == 9:
+                self.send(data, 10)
+                continue
+            if opcode == 10:
+                continue
+            message += data
+            if a & 0x80:
+                return message.decode("utf-8", "replace")
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                      ".js": "text/javascript", ".mjs": "text/javascript",
+                      ".woff2": "font/woff2", ".webmanifest": "application/manifest+json"}
+
+    def log_message(self, *args):
+        pass
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass  # Chrome dropping a connection isn't worth a traceback
+
+
+class Browser:
+    def __init__(self, first=None):
+        self.first = first  # script to run on each page before looking at it
+        self.servers = {}
+        self.events = collections.defaultdict(list)
+        self.next_id = 0
+        self.profile = tempfile.mkdtemp(prefix="eye-")
+        flags = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
+                 "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                 "--disable-background-networking", "--force-color-profile=srgb",
+                 "--remote-debugging-port=0", f"--user-data-dir={self.profile}"]
+        if sys.platform.startswith("linux") and os.geteuid() == 0:
+            flags.append("--no-sandbox")  # Chrome won't start as root in a container otherwise
+        self.proc = subprocess.Popen([find_chrome(), *flags, "about:blank"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port_file = pathlib.Path(self.profile) / "DevToolsActivePort"
+        for _ in range(300):
+            lines = port_file.read_text().split("\n") if port_file.exists() else []
+            if len(lines) >= 2 and lines[1]:
+                break
+            if self.proc.poll() is not None:
+                break
+            time.sleep(.1)
+        else:
+            lines = []
+        if len(lines) < 2:
+            self.close()
+            raise EyeError("Chrome didn't start.")
+        self.ws = _Socket(int(lines[0]), lines[1])
+
+    def close(self):
+        for server in self.servers.values():
+            server.shutdown()
+            server.server_close()
+        self.servers = {}
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def call(self, method, params=None, session=None):
+        self.next_id += 1
+        mine = self.next_id
+        message = {"id": mine, "method": method, "params": params or {}}
+        if session:
+            message["sessionId"] = session
+        self.ws.send(json.dumps(message))
+        while True:
+            reply = json.loads(self.ws.recv())
+            if reply.get("id") == mine:
+                if "error" in reply:
+                    raise EyeError(f"Chrome: {reply['error'].get('message')}")
+                return reply["result"]
+            if "method" in reply:
+                self.events[reply.get("sessionId")].append((reply["method"], reply["params"]))
+
+    def url_for(self, page):
+        if re.match(r"https?://", page):
+            return page
+        path = pathlib.Path(page).expanduser().resolve()
+        if path.is_dir():
+            path = path / "index.html"
+        if not path.is_file():
+            raise EyeError(f"Can't find {page}")
+        folder = str(path.parent)
+        if folder not in self.servers:
+            handler = functools.partial(_Quiet, directory=folder)
+            server = _Server(("127.0.0.1", 0), handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.servers[folder] = server
+        port = self.servers[folder].server_address[1]
+        return f"http://127.0.0.1:{port}/{urllib.parse.quote(path.name)}"
+
+    def open(self, page, width, height, dark=False, still=False):
+        return Tab(self, self.url_for(page), width, height, dark, still)
+
+
+class Tab:
+    def __init__(self, browser, url, width, height, dark=False, still=False):
+        self.b, self.width, self.height = browser, width, height
+        self.target = browser.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+        self.session = browser.call("Target.attachToTarget",
+                                    {"targetId": self.target, "flatten": True})["sessionId"]
+        for domain in ("Page", "Runtime", "Network"):
+            self.call(f"{domain}.enable")
+        self.call("Network.setCacheDisabled", {"cacheDisabled": True})
+        self.call("Emulation.setFocusEmulationEnabled", {"enabled": True})
+        self.resize(width, height)
+        self.call("Emulation.setEmulatedMedia", {"features": [
+            {"name": "prefers-color-scheme", "value": "dark" if dark else "light"},
+            {"name": "prefers-reduced-motion", "value": "reduce" if still else "no-preference"}]})
+        if url:
+            result = self.call("Page.navigate", {"url": url})
+            if result.get("errorText"):
+                self.close()
+                raise EyeError(f"Can't open {url}: {result['errorText']}")
+            self.settle()
+            if browser.first:
+                try:
+                    self.js(f"(async () => {{ {browser.first}\n }})()")
+                except EyeError as error:
+                    self.close()
+                    raise EyeError(f"--do failed. {error}")
+                self.settle()
+
+    def call(self, method, params=None):
+        return self.b.call(method, params, self.session)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        self.b.call("Target.closeTarget", {"targetId": self.target})
+        self.b.events.pop(self.session, None)
+
+    def resize(self, width, height):
+        self.call("Emulation.setDeviceMetricsOverride",
+                  {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+
+    def js(self, expression):
+        out = self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
+                                             "awaitPromise": True, "userGesture": True})
+        if "exceptionDetails" in out:
+            detail = out["exceptionDetails"]
+            text = detail.get("exception", {}).get("description") or detail.get("text")
+            raise EyeError(f"Page script failed: {text}")
+        return out["result"].get("value")
+
+    def tool(self, call):
+        source = (HERE / "eye.js").read_text(encoding="utf-8")
+        return self.js(f"(() => {{ {source}\n return {call}; }})()")
+
+    def settle(self):
+        self.js("""new Promise(done => {
+          const ready = () => Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 6000))])
+            .then(() => setTimeout(done, %d));
+          if (document.readyState === 'complete') ready();
+          else { addEventListener('load', ready); setTimeout(ready, 15000); }
+        })""" % SETTLE_MS)
+
+    def scroll_through(self):
+        """Scroll to the bottom and back so lazy and scroll-in content appears."""
+        self.js("""(async () => {
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          const end = () => Math.min(document.documentElement.scrollHeight, 30000);
+          for (let y = 0; y < end(); y += innerHeight * .7) {
+            scrollTo({top: y, behavior: 'instant'}); await wait(90);
+          }
+          scrollTo({top: end(), behavior: 'instant'}); await wait(500);
+          scrollTo({top: 0, behavior: 'instant'}); await wait(500);
+        })()""")
+
+    def page_height(self):
+        return min(30000, int(self.js(
+            "Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight))")))
+
+    def shot(self, path=None, clip=None):
+        params = {"format": "png"}
+        if clip:
+            x, y, w, h = clip
+            params.update(captureBeyondViewport=True,
+                          clip={"x": x, "y": y, "width": w, "height": h, "scale": 1})
+        data = base64.b64decode(self.call("Page.captureScreenshot", params)["data"])
+        if path:
+            pathlib.Path(path).write_bytes(data)
+        return data
+
+
+def compose(browser, html, width, out):
+    """Draw a sheet of pictures, using Chrome as the drawing tool."""
+    tab = Tab(browser, None, width, 800)
+    try:
+        frame = tab.call("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        tab.call("Page.setDocumentContent", {"frameId": frame, "html": (
+            "<!doctype html><style>*{box-sizing:border-box;margin:0}body{background:#8a8a8a;"
+            "font:600 20px system-ui;color:#fff;padding:16px}img{display:block}</style>" + html)})
+        tab.js("Promise.all([...document.images].map(i => i.decode().catch(() => 0)))")
+        height = int(tab.js("Math.ceil(document.body.getBoundingClientRect().height)"))
+        tab.shot(out, (0, 0, width, height))
+    finally:
+        tab.close()
+
+
+def data_uri(png):
+    return "data:image/png;base64," + base64.b64encode(png).decode()
+
+
+# ---------------------------------------------------------------- look
+
+def stem_for(page):
+    path = urllib.parse.urlparse(page).path if re.match(r"https?://", page) else str(page)
+    name = pathlib.PurePath(path.rstrip("/")).name if path.strip("/") else ""
+    name = re.sub(r"\.\w+$", "", name) or "index"
+    if not re.match(r"https?://", page) and pathlib.Path(page).is_dir():
+        name = "index"
+    return re.sub(r"[^\w-]+", "-", name)
+
+
+def screen_height(width):
+    return 844 if width < 600 else 1100 if width < 1100 else 900
+
+
+NO_IMAGES = """document.querySelectorAll('img').forEach(i => { i.removeAttribute('srcset'); i.src = ''; });
+document.querySelectorAll('source').forEach(s => s.remove());
+document.querySelectorAll('*').forEach(e => { if (getComputedStyle(e).backgroundImage.includes('url('))
+  e.style.setProperty('background-image', 'none', 'important'); })"""
+
+
+def look(browser, pages, out, widths=None, size=None, dark=False, still=False, no_images=False):
+    out = pathlib.Path(out)
+    urls = [(page, browser.url_for(page)) for page in pages]  # fail before writing anything
+    out.mkdir(parents=True, exist_ok=True)
+    files, used = [], collections.Counter()
+    for page, _ in urls:
+        stem = stem_for(page)
+        used[stem] += 1
+        if used[stem] > 1:
+            stem += f"-{used[stem]}"
+        if size:
+            files += _look_canvases(browser, page, out, stem, size, no_images)
+            continue
+        for width in widths or [1440, 390]:
+            with browser.open(page, width, screen_height(width), dark, still) as tab:
+                if no_images:
+                    tab.js(NO_IMAGES)
+                name = f"{stem}-{width}"
+                files.append(out / f"{name}-top.png")
+                tab.shot(files[-1])
+                tab.scroll_through()
+                height = tab.page_height()
+                strip = 1400
+                strips = [tab.shot(clip=(0, y, width, min(strip, height - y)))
+                          for y in range(0, height, strip) if height - y > 4]
+            per_sheet = 4 if width < 600 else 1
+            for n, i in enumerate(range(0, len(strips), per_sheet), 1):
+                files.append(out / f"{name}-{n}.png")
+                group = strips[i:i + per_sheet]
+                if per_sheet == 1:
+                    files[-1].write_bytes(group[0])
+                else:
+                    imgs = "".join(f"<img src='{data_uri(s)}'>" for s in group)
+                    compose(browser, f"<div style='display:flex;gap:16px;align-items:flex-start'>{imgs}</div>",
+                            32 + per_sheet * width + (per_sheet - 1) * 16, files[-1])
+            col = min(620, max(180, int(width * 1900 / max(height, 1))))
+            whole = "".join(f"<img src='{data_uri(s)}' style='width:100%'>" for s in strips)
+            files.append(out / f"{name}-overview.png")
+            compose(browser, "<div style='display:flex;gap:16px'>"
+                    f"<div style='width:{col}px'>{whole}</div>"
+                    f"<div style='width:{col}px;overflow:hidden'><div style='filter:grayscale(1) blur({max(3, col // 90)}px)'>"
+                    f"{whole}</div></div></div>", col * 2 + 48, files[-1])
+    return [str(f) for f in files]
+
+
+def canvases(tab, size):
+    boxes = tab.js("[...document.querySelectorAll('[data-canvas]')].map(e => { const r = e.getBoundingClientRect();"
+                   "return [r.left + scrollX, r.top + scrollY, r.width, r.height]; }).filter(b => b[2] > 0)")
+    return boxes or [[0, 0, size[0], size[1]]]
+
+
+def _look_canvases(browser, page, out, stem, size, no_images):
+    files, shots = [], []
+    with browser.open(page, *size) as tab:
+        if no_images:
+            tab.js(NO_IMAGES)
+        for n, box in enumerate(canvases(tab, size), 1):
+            files.append(out / f"{stem}-canvas-{n}.png")
+            shots.append(tab.shot(files[-1], box))
+    cells = "".join(f"<div><img src='{data_uri(s)}' style='width:300px'>"
+                    f"<div style='display:flex;align-items:flex-start;gap:12px;margin-top:12px'><img src='{data_uri(s)}' style='width:110px'>"
+                    f"<div style='width:178px;overflow:hidden'><img src='{data_uri(s)}' "
+                    "style='width:178px;filter:grayscale(1) blur(3px)'></div></div></div>" for s in shots)
+    per_row = min(5, len(shots))
+    files.append(out / f"{stem}-small.png")
+    compose(browser, f"<div style='display:grid;gap:28px 20px;grid-template-columns:repeat({per_row},300px)'>{cells}</div>",
+            per_row * 320 + 12, files[-1])
+    return files
+
+
+# ---------------------------------------------------------------- measure
+
+ORDER = {"fix": 0, "look": 1, "default": 2}
+
+
+def measure(browser, page, medium, widths=None, size=None, dark=False):
+    if medium not in MEDIA:
+        raise EyeError(f"Unknown medium '{medium}'. Choose one of: {', '.join(MEDIA)}.")
+    rules = MEDIA[medium]
+    findings, seen, facts = [], set(), {}
+
+    def add(level, rule, what, where="", width=None):
+        key = (rule, what if rule != "sideways-scroll" else (what, width), where)
+        if key not in seen:
+            seen.add(key)
+            findings.append({"level": level, "rule": rule, "what": what, "where": where, "width": width})
+
+    if medium in FIXED:
+        size = size or rules["size"]
+        views = [tuple(size)]
+    else:
+        views = [(w, screen_height(w)) for w in widths or rules["widths"]]
+    for first, (width, height) in zip([True] + [False] * len(views), views):
+        with browser.open(page, width, height, dark) as tab:
+            hidden = tab.tool("hiddenAtLoad()")
+            boxes = canvases(tab, size) if medium in FIXED else []
+            if medium not in FIXED:
+                tab.scroll_through()
+            seen_page = tab.tool("collect()")
+            if first:
+                facts = seen_page["facts"]
+                focus = tab.tool("unfocused()") if medium in SCREEN else []
+                _events(tab, add)
+                _defaults(seen_page, hidden, add)
+        _type_and_colour(seen_page, medium, rules, width, height, boxes, add)
+        if medium in SCREEN + ("email",):
+            _screen(seen_page, medium, width, add)
+        if first:
+            for where in focus:
+                add("fix", "focus", "nothing changes when it has keyboard focus", where)
+            if medium in SCREEN:
+                _document(seen_page, add)
+            if medium == "email":
+                _email(browser, page, seen_page, width, add)
+        if medium in FIXED:
+            _canvas(seen_page, medium, rules, boxes, add)
+    if medium in SCREEN:
+        with browser.open(page, *views[0], still=True) as tab:
+            for where in tab.tool("endless()"):
+                add("fix", "reduced-motion", "keeps moving when the visitor asked for less motion", where)
+    findings.sort(key=lambda f: (ORDER[f["level"]], f["rule"]))
+    return {"page": page, "medium": medium, "facts": facts, "findings": findings}
+
+
+def _events(tab, add):
+    for method, params in list(tab.b.events[tab.session]):
+        if method == "Runtime.exceptionThrown":
+            detail = params["exceptionDetails"]
+            text = (detail.get("exception", {}).get("description") or detail.get("text", "")).split("\n")[0]
+            add("fix", "page-error", text)
+        elif method == "Network.responseReceived":
+            reply = params["response"]
+            if reply["status"] >= 400 and not reply["url"].endswith("favicon.ico"):
+                add("fix", "missing-file", f"{reply['status']} for {reply['url'][:140]}")
+
+
+def _smallest(medium, rules, width, height, box):
+    if "min_px" in rules:
+        return rules["min_px"]
+    side = min(box[2], box[3]) if medium == "print" else box[2]
+    return side * rules["min_share"]
+
+
+def _type_and_colour(seen_page, medium, rules, width, height, boxes, add):
+    whole = [0, 0, width, height]
+    for t in seen_page["texts"]:
+        if t["decor"]:
+            continue
+        box = _box_of(t, boxes) or whole
+        least = _smallest(medium, rules, width, height, box)
+        words = f"“{t['text'][:48]}”"
+        if t["size"] < least - .05:
+            add("fix", "small-text", f"{t['size']:.4g}px, needs {math.ceil(least)}px: {words}", t["where"], width)
+        big = t["size"] >= 24 or (t["size"] >= 18.66 and t["weight"] >= 700)
+        need = 3 if big else 4.5
+        if t["contrast"] is not None and t["contrast"] < need - .005:
+            add("fix", "contrast", f"{t['contrast']:.2f}:1, needs {need}:1: {words}", t["where"], width)
+        elif t["overImage"]:
+            add("look", "text-over-image", f"can't be measured, check by eye: {words}", t["where"], width)
+        if t["perLine"] > 90 and medium in SCREEN + ("email",):
+            add("look", "long-lines", f"about {t['perLine']} characters a line: {words}", t["where"], width)
+    for a, b in seen_page["overlaps"]:
+        add("look", "text-overlap", f"“{a[:36]}” and “{b[:36]}” overlap", width=width)
+    for name in seen_page["fontErrors"]:
+        add("fix", "font-missing", f"“{name}” didn't load")
+    for name in seen_page["fontsAbsent"]:
+        add("look", "font-fallback", f"“{name}” isn't on this machine or loaded by the page; a fallback is showing")
+
+
+def _screen(seen_page, medium, width, add):
+    if seen_page["scrollWidth"] > width + 1 and medium != "email":
+        add("fix", "sideways-scroll", f"page is {seen_page['scrollWidth']}px wide on a {width}px screen",
+            ", ".join(seen_page["wide"][:3]), width)
+    body = [t for t in seen_page["texts"] if len(t["text"]) > 60 and not t["decor"]]
+    if body:
+        sizes = sorted(t["size"] for t in body)
+        middle = sizes[len(sizes) // 2]
+        if middle < MEDIA[medium]["body_px"] - .05:
+            add("look", "body-size", f"running text is mostly {middle:.4g}px; "
+                f"{MEDIA[medium]['body_px']}px or more reads better here", width=width)
+    if medium in SCREEN:
+        for f in seen_page["fields"]:
+            if not f["label"]:
+                add("fix", "field-label", "no label (a placeholder disappears on typing)", f["where"])
+        for c in seen_page["controls"]:
+            if not re.search(r"\w", c["name"]):
+                add("fix", "control-name", "a screen reader has nothing to say for it", c["where"])
+    if width < 600:
+        for c in seen_page["controls"]:
+            if c["inline"] or c["w"] <= 2:
+                continue
+            if min(c["w"], c["h"]) < 24:
+                add("fix", "tap-target", f"{c['w']:.0f}×{c['h']:.0f}px: {c['name'][:40] or 'no name'}", c["where"], width)
+            elif c["h"] < 44:
+                add("look", "tap-target", f"{c['w']:.0f}×{c['h']:.0f}px, 44px is comfortable: {c['name'][:40]}", c["where"], width)
+        for f in seen_page["fields"]:
+            if f["typed"] and f["size"] < 16 and medium != "email":
+                add("fix", "field-zoom", f"{f['size']:.4g}px text makes iPhones zoom in; use 16px", f["where"], width)
+
+
+def _document(seen_page, add):
+    _images(seen_page, add)
+    doc = seen_page["doc"]
+    if not doc["lang"]:
+        add("fix", "page-language", "<html> has no lang")
+    if not doc["title"]:
+        add("fix", "page-title", "no <title>")
+    if not doc["viewport"]:
+        add("fix", "viewport", "no viewport meta tag, so phones show the desktop page shrunk")
+    if doc["headings"].count(1) != 1:
+        add("look", "headings", f"{doc['headings'].count(1)} h1 headings; one is usual")
+    for a, b in zip(doc["headings"], doc["headings"][1:]):
+        if b > a + 1:
+            add("look", "headings", f"jumps from h{a} to h{b}")
+
+
+def _images(seen_page, add):
+    for i in seen_page["images"]:
+        if not i["hasAlt"]:
+            add("fix", "alt", "no alt text (use alt=\"\" if it's decoration)", i["where"])
+        if i["broken"]:
+            add("fix", "image-broken", "the picture doesn't load", i["where"])
+
+
+def _email(browser, page, seen_page, width, add):
+    _images(seen_page, add)
+    spread = seen_page["spread"]
+    if seen_page["scrollWidth"] > width + 1 or spread > 645:
+        add("fix", "email-width", f"content is {max(spread, seen_page['scrollWidth'] if seen_page['scrollWidth'] > width else 0):.0f}px wide; keep it to 640px")
+    doc = seen_page["doc"]
+    if doc["scripts"]:
+        add("fix", "email-script", "scripts are stripped or get the mail blocked")
+    if doc["bytes"] > 102 * 1024:
+        add("fix", "email-size", f"{doc['bytes'] // 1024} KB of HTML; Gmail cuts mail off at 102 KB")
+    if doc["sheets"]:
+        add("look", "email-css", "linked stylesheets are ignored by most mail apps; put styles inline")
+    for kind, count in doc["layout"].items():
+        add("look", "email-layout", f"{count} elements use {kind}; Outlook for Windows ignores it, so check the fallback")
+    if not doc["preheader"]:
+        add("look", "email-preheader", "no hidden preview line after the subject")
+
+
+def _box_of(t, boxes):
+    x, y = t["x"] + t["w"] / 2, t["y"] + t["h"] / 2
+    for box in boxes:
+        if box[0] <= x <= box[0] + box[2] and box[1] <= y <= box[1] + box[3]:
+            return box
+    return None
+
+
+def _canvas(seen_page, medium, rules, boxes, add):
+    for n, box in enumerate(boxes, 1):
+        left, top, w, h = box
+        label = f"canvas {n}" if len(boxes) > 1 else ""
+        mine = [t for t in seen_page["texts"] if not t["decor"]
+                and t["x"] < left + w and t["x"] + t["w"] > left and t["y"] < top + h and t["y"] + t["h"] > top]
+        for t in mine:
+            words = f"“{t['text'][:40]}”"
+            if t["x"] < left - 1 or t["y"] < top - 1 or t["x"] + t["w"] > left + w + 1 or t["y"] + t["h"] > top + h + 1:
+                add("fix", "off-canvas", f"runs past the edge: {words}", label or t["where"])
+            elif medium == "social" and w / h < .6 and (
+                    t["y"] < top + h * .14 - 1 or t["y"] + t["h"] > top + h * .8 + 1):
+                add("fix", "safe-zone", f"sits under the app's own buttons: {words}", label or t["where"])
+            elif medium == "print" and min(t["x"] - left, left + w - t["x"] - t["w"],
+                                           t["y"] - top, top + h - t["y"] - t["h"]) < min(w, h) * .03:
+                add("look", "trim", f"very close to the cut edge: {words}", label or t["where"])
+        if not mine:
+            continue
+        side = min(w, h) if medium == "print" else w
+        biggest = max(t["size"] for t in mine)
+        if biggest < side * rules["head_share"]:
+            add("look", "no-headline", f"largest text is {biggest:.0f}px; "
+                f"{side * rules['head_share']:.0f}px or more carries at a distance", label)
+        count = sum(len(t["text"].split()) for t in mine)
+        if medium == "slides" and count > 60:
+            add("look", "wordy-slide", f"{count} words; people read or listen, not both", label)
+    _images(seen_page, add)
+
+
+DEFAULTS = {
+    "default-font": "headings are set in a font every generated page uses",
+    "violet-gradient": "a blue-to-violet gradient",
+    "gradient-text": "gradient-filled text",
+    "emoji-icons": "emoji standing in for icons",
+    "eyebrow-labels": "a small spaced label above the headings",
+    "card-grids": "rows of identical rounded cards",
+    "one-radius": "one corner radius on everything",
+    "centred": "nearly everything is centred",
+    "arrow-links": "arrows stuck on the end of links",
+    "number-markers": "01 / 02 / 03 markers",
+    "stat-row": "a row of big numbers with small labels",
+    "hover-lift": "cards and buttons that float up on hover",
+    "scroll-fades": "sections that fade in as you scroll",
+    "dot-joins": "facts joined with middle dots",
+    "mono-labels": "small labels in a monospace font",
+    "cream-serif-clay": "cream background, serif headline, clay accent",
+    "black-one-neon": "near-black background with one neon accent",
+}
+
+
+def _defaults(seen_page, hidden, add):
+    found = dict(seen_page["defaults"])
+    if hidden >= 4:
+        found["scroll-fades"] = f"{hidden} blocks start invisible"
+    for rule, note in found.items():
+        add("default", rule, f"{DEFAULTS[rule]} ({note})")
+
+
+def print_report(report):
+    f = report["facts"]
+    print(f"{report['page']}  as {report['medium']}")
+    print(f"  fonts    {', '.join(f'{n} {p}%' for n, p in f['fonts'])}")
+    print(f"  sizes    {', '.join(f'{s}px×{n}' for s, n in f['sizes'])}")
+    print(f"  text     {', '.join(f['inks'])}")
+    print(f"  surfaces {', '.join(f['surfaces'])}")
+    print(f"  corners  {', '.join(f'{r}×{n}' for r, n in f['radii']) or 'square'}"
+          f"   shadows {f['shadows']}   gaps {', '.join(f['gaps'])}")
+    titles = {"fix": "FIX", "look": "LOOK (check by eye)", "default": "DEFAULT LOOKS (keep only what the subject asks for)"}
+    for level, title in titles.items():
+        items = [x for x in report["findings"] if x["level"] == level]
+        if not items:
+            continue
+        print(f"\n{title}")
+        groups = collections.OrderedDict()
+        for x in items:
+            groups.setdefault(x["rule"], []).append(x)
+        for rule, group in groups.items():
+            print(f"  {rule}" + (f"  ×{len(group)}" if len(group) > 1 else ""))
+            for x in group[:5]:
+                at = f" @{x['width']}" if x["width"] else ""
+                print(f"    {x['what']}" + (f"   {x['where']}{at}" if x["where"] else at))
+            if len(group) > 5:
+                print(f"    … and {len(group) - 5} more (--json lists all)")
+    fixes = sum(x["level"] == "fix" for x in report["findings"])
+    print(f"\n{'OK: nothing to fix' if not fixes else f'{fixes} to fix'}")
+    return 1 if fixes else 0
+
+
+# ---------------------------------------------------------------- keep
+
+def inventory(browser, page):
+    with browser.open(page, 1440, 900) as tab:
+        tab.scroll_through()
+        found = tab.tool("inventory()")
+    found["page"] = str(page)
+    return found
+
+
+def squash(text):
+    """Letters, digits and money signs only, so layout and punctuation don't count."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold()
+                   if c.isalnum() or c == "%" or unicodedata.category(c) == "Sc")
+
+
+BREAK = "\x1f"  # marks a space or the end of a piece of text
+
+
+def haystack(texts):
+    return BREAK.join(squash(word) for text in texts for word in text.split())
+
+
+def _contains(hay, needle):
+    """Is it there, even if the page now splits it differently? 140 isn't in 1400."""
+    start = r"(?<!\d)" if needle[0].isdigit() else ""
+    end = r"(?!\d)" if needle[-1].isdigit() else ""
+    return re.search(start + f"{BREAK}*".join(map(re.escape, needle)) + end, hay) is not None
+
+
+def compare_inventory(before, after, allow=()):
+    lost, allowed = [], {squash(a) for a in allow}
+    hay = haystack(after["texts"] + after["hints"])
+    for text in before["texts"] + before["hints"]:
+        needle = squash(text)
+        if needle and needle not in allowed and not _contains(hay, needle):
+            lost.append({"kind": "text", "what": text})
+
+    def gone(kind, key, show):
+        have = [json.dumps(x, sort_keys=True) for x in after[key]]
+        for item in before[key]:
+            wanted = json.dumps(item, sort_keys=True)
+            if wanted in have:
+                continue
+            lost.append({"kind": kind, "what": show(item)})
+            have.append(wanted)
+
+    gone("link", "links", lambda x: x)
+    gone("form", "forms", lambda x: f"{x['method']} {x['action']}")
+    gone("field", "fields", lambda x: f"{x['name']} ({x['type']}{', required' if x['required'] else ''}"
+         f"{', options ' + '/'.join(x['options']) if x['options'] else ''}) in form {x['form']}")
+    gone("data", "data", lambda x: x)
+    gone("anchor", "anchors", lambda x: f"#{x}")
+    gone("image", "images", lambda x: x)
+    gone("script", "scripts", lambda x: x)
+    for name, value in before["meta"].items():
+        if after["meta"].get(name) != value and squash(value) not in allowed:
+            lost.append({"kind": "meta", "what": f"{name}: “{value}” is now “{after['meta'].get(name, 'missing')}”"})
+    old = haystack(before["texts"] + before["hints"])
+    added = []
+    for text in after["texts"] + after["hints"]:
+        needle = squash(text)
+        if needle and not _contains(old, needle) and text not in added \
+                and (len(text.split()) > 1 or any(c.isdigit() for c in text)):
+            added.append(text)
+    ids = [i for i in before["ids"] if i not in after["ids"]]
+    return {"lost": lost, "added": added, "ids": ids}
+
+
+def print_kept(result):
+    for item in result["lost"]:
+        print(f"LOST {item['kind']}: {item['what']}")
+    if result["ids"]:
+        print("Ids that are gone (does any script or stylesheet still use them?): " + ", ".join(result["ids"]))
+    if result["added"]:
+        print("New words. Each needs a source, or to be interface wording only:")
+        for text in result["added"]:
+            print(f"  + {text}")
+    print(f"{len(result['lost'])} lost" if result["lost"] else "OK: nothing lost")
+    return 1 if result["lost"] else 0
+
+
+# ---------------------------------------------------------------- compare
+
+def compare(browser, before, after, out):
+    before, after = pathlib.Path(before), pathlib.Path(after)
+    names = sorted({p.name for p in before.glob("*.png")} & {p.name for p in after.glob("*.png")})
+    names = [n for n in names if re.search(r"-(top|overview|canvas-\d+)\.png$", n)]
+    if not names:
+        raise EyeError(f"No matching pictures in {before} and {after}. Run look on both with the same widths.")
+
+    # One sheet that fits on a screen: first screens side by side, then phones and whole pages underneath.
+    pages = {}
+    for name in names:
+        stem, width, kind = re.match(r"(.+?)-(\d+|canvas)-(top|overview|\d+)\.png$", name).groups()
+        pages.setdefault(stem, []).append((0 if width == "canvas" else int(width), kind, name))
+
+    def picture(folder, name, label, wide, tall, half=False):
+        data = (folder / name).read_bytes()
+        w, h = struct.unpack(">II", data[16:24])
+        w = w / 2 if half else w  # an overview's right half is the blurred copy
+        scale = min(wide / w, tall / h)
+        return (f"<div><div style='margin-bottom:8px'>{label}</div><div style='width:{w * scale:.0f}px;overflow:hidden'>"
+                f"<img src='{data_uri(data)}' style='display:block;height:{h * scale:.0f}px'></div></div>")
+
+    html = ""
+    for items in pages.values():
+        items.sort(key=lambda i: (-i[0], i[1]))
+        widest = items[0][0]
+        rows = [[], []]
+        for width, kind, name in items:
+            if kind == "top" and width == widest:
+                rows[0].append((name, 792, 900, False))
+            elif width in (0, min(i[0] for i in items)) or width == widest:
+                rows[1].append((name, 280 if kind == "overview" else 310, 1000, kind == "overview"))
+        rows[1].sort(key=lambda r: r[3])  # screens before whole pages
+        for row in rows:
+            cells = "".join(f"<div style='display:flex;gap:20px;align-items:flex-start'>{picture(before, name, 'Before', wide, tall, half)}"
+                            f"{picture(after, name, 'After', wide, tall, half)}</div>" for name, wide, tall, half in row)
+            if cells:
+                html += f"<div style='display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin-bottom:24px'>{cells}</div>"
+    compose(browser, html, 1640, out)
+
+
+# ---------------------------------------------------------------- command line
+
+def _size(text):
+    found = re.fullmatch(r"(\d+)[x×](\d+)", text.strip().lower())
+    if not found:
+        raise argparse.ArgumentTypeError("write a size like 1080x1350")
+    return int(found.group(1)), int(found.group(2))
+
+
+def _widths(text):
+    try:
+        return [int(w) for w in text.split(",")]
+    except ValueError:
+        raise argparse.ArgumentTypeError("write widths like 1440,820,390")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("look")
+    p.add_argument("pages", nargs="+")
+    p.add_argument("--out", required=True)
+    p.add_argument("--widths", type=_widths)
+    p.add_argument("--size", type=_size)
+    p.add_argument("--dark", action="store_true", help="as a visitor with dark mode on")
+    p.add_argument("--still", action="store_true", help="as a visitor who asked for less motion")
+    p.add_argument("--no-images", action="store_true", help="with pictures blocked, as many mail apps do")
+    p = sub.add_parser("measure")
+    p.add_argument("page")
+    p.add_argument("--medium", required=True)
+    p.add_argument("--widths", type=_widths)
+    p.add_argument("--size", type=_size)
+    p.add_argument("--dark", action="store_true", help="as a visitor with dark mode on")
+    p.add_argument("--json", action="store_true")
+    keep = sub.add_parser("keep").add_subparsers(dest="action", required=True)
+    p = keep.add_parser("save")
+    p.add_argument("page")
+    p.add_argument("file")
+    p = keep.add_parser("check")
+    p.add_argument("file")
+    p.add_argument("page")
+    p.add_argument("--allow", action="append", default=[], help="old text you meant to change; repeatable")
+    p = sub.add_parser("compare")
+    p.add_argument("before")
+    p.add_argument("after")
+    p.add_argument("--out", required=True)
+    for command in (sub.choices["look"], sub.choices["measure"], *keep.choices.values()):
+        command.add_argument("--do", help="JavaScript to run first, to reach a state behind a click; await works")
+    args = parser.parse_args(argv)
+    try:
+        with Browser(getattr(args, "do", None)) as browser:
+            if args.command == "look":
+                files = look(browser, args.pages, args.out, args.widths, args.size,
+                             args.dark, args.still, args.no_images)
+                print("\n".join(files))
+                return 0
+            if args.command == "measure":
+                report = measure(browser, args.page, args.medium, args.widths, args.size, args.dark)
+                if args.json:
+                    print(json.dumps(report, indent=1, ensure_ascii=False))
+                    return 1 if any(f["level"] == "fix" for f in report["findings"]) else 0
+                return print_report(report)
+            if args.command == "compare":
+                compare(browser, args.before, args.after, args.out)
+                print(args.out)
+                return 0
+            if args.action == "save":
+                found = inventory(browser, args.page)
+                pathlib.Path(args.file).write_text(json.dumps(found, indent=1, ensure_ascii=False), encoding="utf-8")
+                print(f"Saved {len(found['texts'])} pieces of text, {len(found['links'])} links and "
+                      f"{len(found['fields'])} form fields to {args.file}")
+                return 0
+            try:
+                before = json.loads(pathlib.Path(args.file).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                raise EyeError(f"Can't read {args.file}: {error}")
+            return print_kept(compare_inventory(before, inventory(browser, args.page), args.allow))
+    except EyeError as error:
+        print(f"eye: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

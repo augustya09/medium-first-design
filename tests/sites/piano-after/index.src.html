@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Halden & Daughter Piano Works | Piano Tuning and Restoration</title>
+<meta name="description" content="Piano tuning, regulation and full restoration from a two-person workshop in Kestrel Bay.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500;800&family=Libre+Franklin:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="navbar">
+  <a href="#home" class="logo">Halden & Daughter</a>
+  <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">Menu</button>
+  <nav class="nav-links" id="navLinks" aria-label="Main">
+    <a href="#services">Services</a>
+    <a href="#process">Process</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#reviews">Reviews</a>
+    <a href="#faq">FAQ</a>
+    <a href="#contact" class="btn" data-track="nav-book">Book Now</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="home">
+  <!--HARP-->
+  <div class="on-a">
+    <h1>Bring Your Piano Back to Life</h1>
+    <p class="lede">We tune, regulate and restore upright and grand pianos in our Kestrel Bay workshop and in homes, schools and halls within 40 miles.</p>
+    <div class="hero-actions">
+      <a href="#contact" class="btn" data-track="hero-book">Book a Tuning</a>
+      <a href="#services" class="plain">See what we do</a>
+    </div>
+    <div class="tuner" id="tuner">
+      <button class="key" id="playA" type="button" hidden><span>Play this A</span></button>
+      <div class="lever" id="leverBox" hidden>
+        <label for="lever" id="tunerSays">This A has slipped. Play it, then turn the lever until the wobble stops.</label>
+        <input type="range" id="lever" min="0" max="140" value="0" step="1">
+      </div>
+      <p class="pitch"><output id="hz" for="lever" hidden></output><span class="target"><b>440 Hz</b> <span>Concert pitch</span></span></p>
+    </div>
+  </div>
+</section>
+
+<section id="services" class="services">
+  <h2>From a yearly tuning to a complete rebuild.</h2>
+  <article class="job small">
+    <h3>Tuning</h3>
+    <div><p>A full tuning to A440, with a check of the pedals and action. Takes about 90 minutes at your home.</p><a class="plain" href="#pricing">See price</a></div>
+  </article>
+  <article class="job medium">
+    <h3>Regulation</h3>
+    <div><p>We set all 88 keys to the same depth, weight and speed, so soft playing is possible again.</p><a class="plain" href="#pricing">See price</a></div>
+    <!--KEYS-->
+  </article>
+  <article class="job large">
+    <h3>Restoration</h3>
+    <div><p>New strings, hammers, felts and pins, soundboard repair and French polishing. Four to nine months in our workshop.</p><a class="plain" href="#pricing">See price</a></div>
+    <figure><!--PINS--><figcaption><b>212</b> <span>Pianos restored</span></figcaption></figure>
+  </article>
+</section>
+
+<section id="process" class="process">
+  <h2>How it works</h2>
+  <ol>
+    <li><h3>We listen</h3><p>Play us a few bars over the phone or send a recording.</p></li>
+    <li><h3>We visit</h3><p>Marit inspects the piano and measures how far it has drifted.</p></li>
+    <li><h3>We quote</h3><p>You get a written price within two days. No work starts without it.</p></li>
+    <li><h3>We work</h3><p>At your home for tuning, in the workshop for anything bigger.</p></li>
+  </ol>
+</section>
+
+<section id="pricing" class="pricing">
+  <h2>Pricing</h2>
+  <div class="row"><h3>Tuning</h3><ul><li>90 minutes at your home</li><li>Tuned to A440</li><li>Pedal and action check</li></ul><p class="amount">$140</p><a href="#contact" class="btn" data-track="price-tuning" data-pick="tuning">Book Tuning</a></div>
+  <div class="row"><h3>Regulation</h3><ul><li>One day at your home</li><li>All 88 keys evened</li><li>Includes a tuning</li></ul><p class="amount">$620</p><a href="#contact" class="btn" data-track="price-regulation" data-pick="regulation">Book Regulation</a></div>
+  <div class="row"><h3>Restoration</h3><ul><li>Four to nine months</li><li>Collection and delivery</li><li>Ten-year guarantee</li></ul><p class="amount"><small>from</small> $7,800</p><a href="#contact" class="btn" data-track="price-restoration" data-pick="restoration">Ask About Restoration</a></div>
+</section>
+
+<section id="reviews" class="reviews">
+  <h2>What Our Clients Say</h2>
+  <figure class="lead"><blockquote>“My grandmother’s upright had not been played in thirty years. I cried when I heard it.”</blockquote><figcaption><strong>Oda Lindqvist</strong><small>1911 upright, restored 2024</small><span class="stars" role="img" aria-label="Five stars">★★★★★</span></figcaption></figure>
+  <div class="others">
+    <figure><blockquote>“Our students can finally play quietly. The difference in touch is remarkable.”</blockquote><figcaption><strong>Kestrel Bay Music School</strong><small>Six pianos, regulated every year</small><span class="stars" role="img" aria-label="Five stars">★★★★★</span></figcaption></figure>
+    <figure><blockquote>“On time, tidy, and honest about what did not need doing.”</blockquote><figcaption><strong>Tomas Reyes</strong><small>Baby grand, tuned twice a year</small><span class="stars" role="img" aria-label="Five stars">★★★★★</span></figcaption></figure>
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <h2>Frequently Asked Questions</h2>
+  <div>
+    <details open><summary>How often should a piano be tuned?</summary><p>Twice a year for a piano that is played every day. Once a year is enough for most homes.</p></details>
+    <details><summary>Is my old piano worth restoring?</summary><p>Often, but not always. If the pin block or soundboard is beyond repair we will tell you, and we do not charge for that visit.</p></details>
+    <details><summary>Do you move pianos?</summary><p>Only to and from our workshop. For house moves we can recommend a mover.</p></details>
+  </div>
+</section>
+
+<section id="contact" class="contact">
+  <div class="who">
+    <h2>Tell us about your piano and we will call you back within one working day.</h2>
+    <p><b>38</b> <span>Years at the bench</span><br>Trusted since 1987</p>
+  </div>
+  <form id="bookingForm" action="/api/booking" method="post" novalidate>
+    <input type="hidden" name="source" value="website">
+    <label for="f-name">Your name</label>
+    <input type="text" id="f-name" name="name" autocomplete="name" required>
+    <label for="f-email">Email address</label>
+    <input type="email" id="f-email" name="email" autocomplete="email" required>
+    <label for="f-phone">Phone number <span class="opt">(optional)</span></label>
+    <input type="tel" id="f-phone" name="phone" autocomplete="tel">
+    <label for="f-service">Service</label>
+    <select id="f-service" name="service" required><option value="">Select a service</option><option value="tuning">Tuning</option><option value="regulation">Regulation</option><option value="restoration">Restoration</option></select>
+    <label for="f-message">Make, age and what is wrong with it <span class="opt">(optional)</span></label>
+    <textarea id="f-message" name="message" rows="4"></textarea>
+    <button type="submit" class="btn" data-track="form-submit">Send Message</button>
+    <p class="form-status" id="formStatus" role="status"></p>
+  </form>
+</section>
+</main>
+
+<footer>
+  <div><strong>Halden & Daughter Piano Works</strong><p>14 Ropewalk Lane, Kestrel Bay</p></div>
+  <div><p>Monday to Friday, 8:00 to 17:00</p><p><a href="tel:+15550142">555-0142</a></p><p><a href="mailto:bench@haldenpianos.example">bench@haldenpianos.example</a></p></div>
+  <div><p><a href="/privacy.html">Privacy</a></p><p><a href="/guarantee.html">Our guarantee</a></p></div>
+  <p class="copy">© 2026 Halden & Daughter Piano Works. All rights reserved.</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>
