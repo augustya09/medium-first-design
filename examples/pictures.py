@@ -1,0 +1,84 @@
+"""pictures.py: every still picture on the repository's page, taken fresh from the pages behind it.
+
+  python3 pictures.py [folder]
+
+The pieces have no background of their own, so they sit on a light page or a dark one.
+"""
+import base64
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+SITES = HERE.parent / "tests" / "sites"
+sys.path.insert(0, str(HERE.parent / "skill" / "medium-first-design" / "scripts"))
+from eye import Browser, Tab  # noqa: E402
+
+DRAW = r"""
+async (pieces, w, h, q, shade) => {
+  const c = new OffscreenCanvas(w, h), x = c.getContext('2d')
+  x.imageSmoothingQuality = 'high'
+  for (const p of pieces) {
+    let img = await createImageBitmap(await (await fetch('data:image/png;base64,' + p.png)).blob())
+    const tall = Math.min(img.height, Math.round(img.width * p.h / p.w))         // crop from the bottom, never squash
+    img = await createImageBitmap(img, 0, 0, img.width, tall, { resizeWidth: Math.round(p.w), resizeHeight: Math.round(p.h), resizeQuality: 'high' })
+    if (shade) { x.save(); x.shadowColor = 'rgba(24, 34, 56, .3)'; x.shadowBlur = 26; x.shadowOffsetX = 9; x.shadowOffsetY = 16; x.fillRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2); x.restore() }
+    x.drawImage(img, Math.round(p.x), Math.round(p.y))
+  }
+  const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer())
+  let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768))
+  return btoa(s)
+}"""
+
+
+def take(browser, page, selector, size, scale=1, height=None, first="0"):
+    """A picture of each thing on a page that matches. first is JavaScript to run before looking."""
+    with browser.open(str(page), *size, still=True) as tab:
+        tab.js(f"document.fonts.ready.then(() => {{ {first} }})")
+        boxes = tab.js(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => {{ const b = e.getBoundingClientRect(); return [b.x + scrollX, b.y + scrollY, b.width, b.height] }})")
+        return [tab.call("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True, "clip": {
+            "x": x, "y": y, "width": w, "height": height or h, "scale": scale}})["data"] for x, y, w, h in boxes]
+
+
+def main():
+    out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
+    with Browser() as browser:
+        desk = Tab(browser, None, 400, 300)
+
+        def save(name, pieces, w, h, quality=.86, shade=False):
+            path = out / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(base64.b64decode(desk.js(f"({DRAW})({json.dumps(pieces)}, {w}, {h}, {quality}, {json.dumps(shade)})")))
+            print(f"{name}  {w} x {h}, {path.stat().st_size / 1000:.0f} KB")
+
+        for name in ("before", "after"):
+            png = take(browser, SITES / f"piano-{name}" / "index.html", "html", (1440, 900), height=900)[0]
+            save(f"website/{name}.webp", [{"png": png, "x": 0, "y": 0, "w": 960, "h": 600}], 960, 600)
+
+        for letter, png in zip("abc", take(browser, HERE / "taste" / "how-full.html", "svg", (1200, 344), scale=2)):
+            save(f"taste/{letter}.webp", [{"png": png, "x": 0, "y": 0, "w": 640, "h": 400}], 640, 400)
+
+        other = SITES / "piano-other"
+        poster = take(browser, other / "poster.html", "[data-canvas]", (1200, 900))[0]
+        cards = take(browser, other / "carousel.html", "[data-canvas]", (1200, 900))
+        slides = take(browser, other / "slides.html", "[data-canvas]", (1200, 900))
+        email = take(browser, other / "email.html", "html", (600, 800), scale=2,
+                     first="document.body.innerHTML = document.body.innerHTML.replace('{{first_name}}', 'Ruth')")[0]
+        # The poster is as tall as everything beside it, so find the width that makes that true
+        full, gap = 1640, 44
+        for wide in range(400, 900):
+            rest = full - gap - wide
+            card, slide = (rest - 8) / 3, (rest - 32) / 2
+            tall = card * 1.25 + gap + slide * 9 / 8 + 24
+            if wide * 420 / 297 >= tall:
+                break
+        x, y = wide + gap, card * 1.25 + gap
+        pieces = [{"png": poster, "x": 0, "y": 0, "w": wide, "h": tall}]
+        pieces += [{"png": p, "x": x + i * (card + 4), "y": 0, "w": card, "h": card * 1.25} for i, p in enumerate(cards)]
+        pieces += [{"png": p, "x": x, "y": y + i * (slide * 9 / 16 + 24), "w": slide, "h": slide * 9 / 16} for i, p in enumerate(slides)]
+        pieces += [{"png": email, "x": x + slide + 32, "y": y, "w": slide, "h": slide * 9 / 8 + 24}]
+        save("one-idea.webp", pieces, 1676, round(tall) + 48, shade=True)
+
+
+if __name__ == "__main__":
+    main()

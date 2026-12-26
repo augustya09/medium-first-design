@@ -4,6 +4,8 @@ Somebody already uses this. It has working links, search rankings, a brand and h
 
 The promise to keep: **same facts, same functions, better design, and proof of all three.**
 
+**For more than a tidy-up, start with `taste.md`.** Ask for their pictures before you begin, and ask the questions after step 3, when you know what's wrong. Their taste changes how it feels, never what it says or does.
+
 ## 1. Protect
 
 Do this before you change anything.

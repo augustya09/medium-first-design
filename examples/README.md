@@ -1,0 +1,38 @@
+# Examples
+
+The scenes, pages and commands behind the pictures on [the front page](../README.md). They need Python 3.8 or newer and Chrome, Edge, Brave or Chromium. Run each command from inside this folder.
+
+**`title/`** is the title. `title.js` stands the letters up under a lamp. `make.py` keeps only the shade, then turns that shade into light for dark mode:
+
+```bash
+python3 title/make.py
+```
+
+**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
+
+```bash
+python3 pictures.py
+```
+
+**`laws/`** draws the ten laws in `laws.js` and lights them with one sun:
+
+```bash
+python3 ../skill/medium-first-design/scripts/relief.py ../skill/medium-first-design/scripts/laws.js laws/sheet.js --scale 1 --quality .87 --out laws/sheet.jpg
+```
+
+**`samrat-yantra/`** is the pictures behind a concept site for the great sundial in Jaipur, seen from straight above. Each file is a scene, and `parts.js` holds what they share: the letters, the instruments, and where the sun is. `one-day.jpg` shows the finished design, which is a Figma file.
+
+```bash
+cd samrat-yantra
+python3 ../../skill/medium-first-design/scripts/relief.py parts.js day.js --view 0,0,1440,900 --out morning.jpg
+python3 ../../skill/medium-first-design/scripts/relief.py parts.js wall.js --each hour=7.5,12,17.25 --out wall-{hour}.jpg
+```
+
+The film is the same scene at 92 different times, packed into one file. A shorter one, from inside `samrat-yantra/`:
+
+```bash
+python3 ../../skill/medium-first-design/scripts/relief.py parts.js now.js --set x=282.7 --scale 1 --each hour=9,10,11,12,13,14,15,16,17 --out hour-{hour}.jpg
+python3 ../../tools/film.py hour-9.jpg hour-1?.jpg --out short.webp --ms 200
+```
+
+It's an unofficial concept, not connected to the monument or to anyone who looks after it. The facts come from [Wikipedia](https://en.wikipedia.org/wiki/Jantar_Mantar,_Jaipur) and [jantarmantar.org](https://jantarmantar.org/learn/observatories/instruments/samrat/index.html).

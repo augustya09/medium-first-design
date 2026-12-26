@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>How full? Three first screens for a night market</title>
+<style>
+  body { margin: 0; width: 1200px; background: #f3efe9; color: #1d1512; font: 500 17px/1.35 "Avenir Next", "Segoe UI", system-ui, sans-serif }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 24px }
+  figure { margin: 0 }
+  svg { display: block; width: 100%; background: #1b1411 }
+  figcaption { display: flex; gap: 14px; padding-top: 12px }
+  b { font-size: 34px; line-height: 1 }
+  strong { display: block }
+  span { text-wrap: balance }
+</style>
+<main></main>
+<script>
+// Three choices for one question. Same stalls, same colours, same words: only the fullness changes.
+let seed = 7
+const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+const from = (a, b) => a + (b - a) * random()
+
+function stall(x, y, w, lit = 1) {
+  const h = w * .92, stripes = 3 + Math.floor(random() * 5), roof = h * from(.2, .34), kind = Math.floor(random() * 3)
+  let out = `<g transform="translate(${x} ${y}) rotate(${from(-2, 2)})" opacity="${lit}">`
+  out += `<circle cx="${w / 2}" cy="${h * .52}" r="${w * .85}" fill="url(#glow)"/>`
+  out += `<path d="M${w * .08} ${roof}V${h}M${w * .92} ${roof}V${h}" stroke="#8a4b22" stroke-width="${w * .03}"/>`
+  for (let i = 0; i < stripes; i++) {
+    const a = i * w / stripes, b = a + w / stripes, fill = i % 2 ? '#f7e6c4' : '#f0a02c'
+    const top = kind === 1 ? [w * .5 + (a - w * .5) * .55, w * .5 + (b - w * .5) * .55] : [a, b]
+    const hem = kind === 2 ? `L${b} ${roof}L${a} ${roof}` : `L${b} ${roof}A${(b - a) / 2} ${(b - a) / 2} 0 0 1 ${a} ${roof}`
+    out += `<path d="M${top[0]} 0L${top[1]} 0${hem}Z" fill="${fill}"/>`
+  }
+  out += `<rect x="${w * .02}" y="${h * .72}" width="${w * .96}" height="${h * .28}" fill="#c9661f"/>`
+  for (let i = 0, n = 2 + Math.floor(random() * 4); i < n; i++)
+    out += `<circle cx="${w * (.18 + .64 * i / Math.max(1, n - 1))}" cy="${h * .68}" r="${w * from(.04, .08)}" fill="#f7e6c4"/>`
+  return out + `<circle cx="${w / 2}" cy="${roof + h * .16}" r="${w * .045}" fill="#fff6dd"/></g>`
+}
+
+function crowd(x0, y0, x1, y1, w) {
+  const across = Math.round((x1 - x0) / (w * 1.12)), down = Math.round((y1 - y0) / (w * 1.06))
+  let out = ''
+  for (let r = 0; r < down; r++) for (let c = 0; c < across; c++)
+    out += stall(x0 + (c + .06) * (x1 - x0) / across + from(-2, 2), y0 + (r + .06) * (y1 - y0) / down, w)
+  return out
+}
+
+const name = (x, y, size) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" fill="#fff6dd">Night market</text>`
+const screens = [
+  ['A', 'Nearly empty', 'One stall at a time, lit up in the dark', () => name(28, 122, 27) + stall(236, 74, 92)],
+  ['B', 'Packed', 'Every stall at once, and you point at what you want', () =>
+    crowd(0, 2, 368, 230, 46) + '<rect x="78" y="90" width="212" height="48" fill="#1b1411"/>' + name(101, 123, 27)],
+  ['C', 'It fills up', 'One stall when you arrive, a crowd by the end', () =>
+    name(28, 45, 20) + stall(286, 16, 44) +
+    '<path d="M0 76H368M0 153H368" stroke="#f3efe9" stroke-width="3"/>' +
+    [22, 86, 158, 240, 306].map(x => stall(x, 96 + from(-6, 4), 40)).join('') + crowd(0, 157, 368, 230, 33)],
+]
+document.querySelector('main').innerHTML = screens.map(([letter, title, words, draw]) => `
+  <figure><svg viewBox="0 0 368 230" role="img" aria-label="${title}">
+    <defs><radialGradient id="glow"><stop offset="0" stop-color="#f0a02c" stop-opacity=".34"/><stop offset="1" stop-color="#f0a02c" stop-opacity="0"/></radialGradient></defs>
+    ${draw()}</svg><figcaption><b>${letter}</b><span><strong>${title}</strong>${words}</span></figcaption></figure>`).join('')
+</script>
+</html>

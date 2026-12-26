@@ -180,16 +180,18 @@ class _Server(http.server.ThreadingHTTPServer):
 
 
 class Browser:
-    def __init__(self, first=None):
+    def __init__(self, first=None, gpu=False):
         self.first = first  # script to run on each page before looking at it
         self.servers = {}
         self.events = collections.defaultdict(list)
         self.next_id = 0
+        self.ws = None
         self.profile = tempfile.mkdtemp(prefix="eye-")
-        flags = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
+        flags = ["--headless=new", "--hide-scrollbars", "--mute-audio",
                  "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                  "--disable-background-networking", "--force-color-profile=srgb",
                  "--remote-debugging-port=0", f"--user-data-dir={self.profile}"]
+        flags += ["--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] if gpu else ["--disable-gpu"]
         if sys.platform.startswith("linux") and os.geteuid() == 0:
             flags.append("--no-sandbox")  # Chrome won't start as root in a container otherwise
         self.proc = subprocess.Popen([find_chrome(), *flags, "about:blank"],
@@ -220,6 +222,8 @@ class Browser:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+        if self.ws:
+            self.ws.sock.close()
         shutil.rmtree(self.profile, ignore_errors=True)
 
     def __enter__(self):
