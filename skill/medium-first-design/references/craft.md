@@ -25,6 +25,8 @@ These turn up on generated designs whatever the subject. `eye.py measure` names 
 
 **Removing defaults isn't a design.** It gives you a tidy blank. Every default you take out should be replaced by a choice from the subject.
 
+These are looks for a whole page. When somebody says a **drawing** looks AI, the causes are smaller, and `rounds.md` lists them.
+
 ## Type
 
 Type carries most of the character, so choose it first.
@@ -96,7 +98,7 @@ Generated pages fail here most often. In order of preference:
 2. **Draw the subject's own diagram in SVG:** a cross-section, a plan, a pattern, a tool's outline, a chart of real numbers. Geometry from the real thing (88 keys, true proportions, actual tide times) beats an illustration of a mood.
    - Keep to one line weight, or one flat fill style, and to the palette.
    - Work out coordinates in code when there's repetition. Don't place forty things by hand.
-   - Don't draw people, hands, faces or animals in SVG unless they're very simple. They come out badly.
+   - Don't draw people, hands, faces or animals in SVG unless they're very simple. They come out badly. Dot art is the exception (`pixels.md`).
 3. **Make type the picture:** one letter, word or number, huge and cropped.
 4. **Use the material:** a real texture made in CSS or SVG (ruled paper, weave, halftone, wood end-grain), used in one place.
 5. **Leave a marked space** with a brief for the photo: subject, framing, light. Do this when only a photo will do, such as a team or a dish.
@@ -127,6 +129,8 @@ Check these on the slices, zoomed in:
 - No heading ends with one short word on its own line. No label wraps in a button.
 - Gaps between similar things are the same.
 - Icons share one weight and sit on the text's centre line.
-- Long names, missing pictures and zero items don't break it.
+- Long names, three-figure numbers, missing pictures and zero items don't break it.
+- Nothing covers a letter or touches one. Half a letter hidden is a different word.
+- In grey, the main thing still stands out from what's behind it.
 - Everything you can press looks pressable, and shows hover, focus and pressed.
 - One accessory could come off. Take it off.

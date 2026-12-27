@@ -58,6 +58,15 @@ def main():
         for letter, png in zip("abc", take(browser, HERE / "taste" / "how-full.html", "svg", (1200, 344), scale=2)):
             save(f"taste/{letter}.webp", [{"png": png, "x": 0, "y": 0, "w": 640, "h": 400}], 640, 400)
 
+        # Sizes at which a dot is a whole number of pixels: 2 in the wide ones, and 1 on the phone, which is shown at half size
+        market = HERE / "late" / "index.html"
+        with browser.open(str(market), 720, 422, wait=False) as tab:
+            tab.at(1.3)  # the name is still being wired up
+            start = tab.call("Page.captureScreenshot", {"format": "png"})["data"]
+        end, phone = (take(browser, market, "#stage", size, scale=scale)[0] for size, scale in (((720, 422), 1), ((390, 844), .5)))
+        save("late/late.webp", [{"png": png, "x": x, "y": 0, "w": w, "h": 422} for png, x, w in ((start, 0, 720), (end, 740, 720), (phone, 1480, 195))],
+             1712, 462, quality=.92, shade=True)
+
         other = SITES / "piano-other"
         poster = take(browser, other / "poster.html", "[data-canvas]", (1200, 900))[0]
         cards = take(browser, other / "carousel.html", "[data-canvas]", (1200, 900))

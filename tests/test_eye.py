@@ -106,6 +106,12 @@ class Look(Base):
         with BROWSER.open(page, 800, 600) as tab:
             self.assertEqual(tab.js("document.body.dataset.ran"), "yes")
 
+    def test_sees_a_page_drawn_in_3d(self):
+        # with graphics off, a page like this shows its fallback, and nobody is told
+        page = self.page("<canvas id='c'></canvas><script>document.title=!!c.getContext('webgl')</script>")
+        with BROWSER.open(page, 800, 600) as tab:
+            self.assertEqual(tab.js("document.title"), "true")
+
     def test_missing_page_is_a_plain_error(self):
         with self.assertRaises(eye.EyeError) as ctx:
             eye.look(BROWSER, [str(self.tmp / "nope.html")], self.tmp / "o")

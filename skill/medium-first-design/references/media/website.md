@@ -16,7 +16,8 @@ Pick one for the signature. It should do the page's main job, not sit beside it.
 |---|---|---|
 | **Answer** | Type a postcode, date or size and get their result, not a general claim | A form that updates the page; URL parameters so the answer can be shared |
 | **Be tried** | Play the instrument, turn the object, mix the paint, before buying anything | Pointer and keyboard events, Web Audio, canvas, SVG |
-| **Use scrolling as a control** | Scroll through a day, a depth, a build, a price range | `position: sticky`; `animation-timeline: scroll()` or `view()`, inside `@supports` |
+| **Use scrolling as a control** | Scroll through a day, a depth, a build, a price range, or pull a camera back (`play.md`) | `position: sticky`; `animation-timeline: scroll()` or `view()`, inside `@supports` |
+| **Be somewhere** | A street, a workshop, a shelf, where the signs are the menu | Canvas or CSS 3D, with real buttons on top (`play.md`) |
 | **Know the moment** | Open now or closed, today's menu, what's in season, next departure | `Date`, their real hours, `Intl` for formats |
 | **Hold everything** | A whole catalogue you can search, sort and compare on one page | Good HTML tables, filters, `<details>` |
 | **Remember** | Where they were, what they picked | `localStorage`, the URL |
@@ -78,7 +79,9 @@ Two neighbouring parts shouldn't have the same silhouette, unless they're the sa
 - Pictures at 1440 and 390. Look at the phone first.
 - Tab through the whole page. You can always see where you are, in a sensible order.
 - Turn scripts off, or break one. The content is still there.
+- Refresh halfway down. It opens where it should.
 - `look --still`: with less motion, everything is visible.
+- If anything moves, opens or plays, run `eye.py try`. It does the last four of these for you, and opens the page in seven window shapes. `play.md` says how to read what it saves.
 - Try the signature the wrong way: quickly, twice, with nonsense typed in, by thumb.
 - Work it by keyboard from one end to the other **and back**. Snapping and dragging often trap the arrow keys, and no picture shows it.
 - Read only the headings, aloud.

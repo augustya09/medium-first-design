@@ -81,3 +81,19 @@ test('words that change nothing in the picture are covered up', () => {
   assert.equal(shows(grain, plain, box, .25), false, 'tiny differences in how a picture is drawn are not words')
   assert.equal(shows(inked, plain, { x: 100, y: 100, width: 40, height: 40 }, .25), false, 'ink somewhere else does not count')
 })
+
+test('the font list is read first: until then Figma calls good fonts missing', async () => {
+  let listed = false
+  const box = { x: 0, y: 0, width: 40, height: 20 }, look = {
+    text: { id: '1:2', name: 'Title', type: 'TEXT', characters: 'Hello', visible: true, opacity: 1, fontSize: 24, absoluteRenderBounds: box, absoluteBoundingBox: box,
+      get hasMissingFont() { return !listed }, getInteractionsAsync: async () => [], getStyledTextSegments: () => [{ characters: 'Hello', fontName: { family: 'Tiny5', style: 'Regular' },
+        fontSize: 24, fontWeight: 400, textStyleId: 'S:1', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { id: 'V:1' } } }] }] } }
+  const page = () => { const words = { ...look.text }, me = { id: '1:1', name: 'Page', visible: true, opacity: 1, x: 0, y: 0, width: 40, height: 20, absoluteBoundingBox: box, children: [words],
+    findAll: f => [words].filter(f), clone: page, remove() {}, exportAsync: async () => png(40, 20, x => words.opacity && x < 20 ? [0, 0, 0, 255] : [255, 255, 255, 255]) }; words.parent = me; return me }
+  const frame = page(); look.text.parent = frame; frame.children = [look.text]; frame.findAll = f => [look.text].filter(f)
+  const figma = { setCurrentPageAsync: async () => {}, getNodeByIdAsync: async () => frame, listAvailableFontsAsync: async () => { listed = true; return [] }, loadFontAsync: async () => {},
+    variables: { getVariableByIdAsync: async () => ({ resolveForConsumer: () => ({ value: { r: 0, g: 0, b: 0 } }) }) } }
+  const check = new Function('figma', source.replace(/return await check\(.*\)\s*$/, 'return check'))(figma)
+  const [report] = await check('0:1', ['1:1'], { scale: 1 })
+  assert.deepEqual(report.problems, {})
+})

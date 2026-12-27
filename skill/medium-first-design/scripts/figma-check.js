@@ -127,6 +127,7 @@ const shows = (written, clear, box, scale) => {
 // ---- In Figma ----
 const check = async (page, frames, { smallest = 12, scale = .25, show = 12 } = {}) => {
   await figma.setCurrentPageAsync(await figma.getNodeByIdAsync(page))
+  await figma.listAvailableFontsAsync()     // until this has loaded, Figma calls good fonts missing
   const report = []
   for (const id of frames) {
     const frame = await figma.getNodeByIdAsync(id), found = {}, phone = frame.width <= 480

@@ -8,7 +8,19 @@ The scenes, pages and commands behind the pictures on [the front page](../README
 python3 title/make.py
 ```
 
-**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
+**`late/`** is the night market: one page, `index.html`, that works on its own. It's drawn dot by dot with `dots.js`, and everything in it is worked out from how far down the page you are. The market is made up. After changing `dots.js`, put the new one in the page with:
+
+```bash
+python3 late/make.py
+```
+
+To check it the way Claude does:
+
+```bash
+python3 ../skill/medium-first-design/scripts/eye.py try late/index.html --out late-pictures
+```
+
+**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), the night market, and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
 
 ```bash
 python3 pictures.py

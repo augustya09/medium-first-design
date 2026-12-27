@@ -8,7 +8,7 @@ A Figma file is met twice. Someone presses play and decides whether they love it
 
 1. **Load Figma's own skills.** Its server requires `figma-use` before any `use_figma` call, `figma-generate-design` for visible work, `figma-use-motion` for keyframes and `figma-add-prototyping` for links. They hold the current rules of the API. This guide holds what they don't.
 2. **Make the file** with `create_new_file` unless they gave you one, then `create_session`, and pass its id every time. Say whose drafts it went into.
-3. **Look first.** If the file or the team already has components, variables or styles, use those.
+3. **Look first.** If the file or the team already has components, variables or styles, use those. If somebody is working in the file, `rounds.md` says how to work beside them.
 4. If there's no Figma connection, say so before you ask for their pictures (`taste.md`), and offer the same design as a page.
 
 Keep a list of the ids you create. Every call starts again on the first page and remembers nothing.
@@ -36,9 +36,9 @@ The strongest thing in a Figma file is a collection whose **modes are the states
 - Give a section its own state with `section.setExplicitVariableModeForCollection(collection, modeId)`.
 - Words people read are live text in a named text style, even over a picture.
 
-## Seven tricks that work
+## Tricks that work
 
-Each has been run in a real file and played.
+Each has been run in a real file.
 
 **1. A position can be a variable.** Nothing in Figma binds `x`, but padding can be bound, so put the thing in a lane:
 
@@ -110,6 +110,47 @@ frame.appendChild(text)                            // it lands on the page, not 
 text.x = 560; text.y = 330
 ```
 
+**8. Versions made of parts that mix.** Sooner or later they'll want the sky from one version with the button from another. So give everything you varied its own switch: colours are modes of a collection, shapes are variants, and extras are a boolean. Each shape of button carries its own cable, pipe or shadow, so any of them fits any screen. Then a version is a few choices, not a redrawing:
+
+```js
+const version = screen.clone()
+version.x = screen.x + screen.width + 120
+version.setExplicitVariableModeForCollection(sky, dusk)
+version.findOne(n => n.name === 'Button').setProperties({ Shape: 'Ticket' })
+```
+
+**9. Something solid.** Load Figma's `figma-3d-transforms` skill first. A box is a stack of thin layers, 2 pixels apart. At 5 or 6 it looks like a pile of paper:
+
+```js
+const at = (z, x = 0, y = 0) => ({ type: 'FIXED_ORDER', translateZ: z, rotateX: x, rotateY: y, rotateZ: 0 })
+view.scene3d = { perspective: 2200, preserve3d: false }        // the frame you look through
+const box = figma.createFrame(); view.appendChild(box)
+box.resize(320, 200); box.x = 240; box.y = 140; box.fills = []; box.clipsContent = false
+box.scene3d = { perspective: -1, preserve3d: true }            // and the solid thing in it
+box.transform3d = at(0, -14, -24)
+for (let z = 0; z <= 24; z += 2) {
+  const slice = figma.createRectangle(); box.appendChild(slice)
+  slice.resize(320, 200); slice.cornerRadius = 14
+  slice.fills = [z < 24 ? side : front]; slice.transform3d = at(z)
+}
+```
+
+If there's a hole in it (a screen, a window), make the slices rings, with `windingRule: 'EVENODD'` and two outlines. A solid front hides what's behind it.
+
+**10. A screen inside the picture.** `const small = frame.clone(); small.rescale(1 / 3)` puts a whole design on a phone or a monitor you've drawn. It's still layers, so it can still be changed.
+
+**11. Ink.** Strokes can be painted with a brush:
+
+```js
+await figma.loadBrushesAsync('STRETCH')
+line.strokeWeight = 40
+line.complexStrokeProperties = { type: 'BRUSH', brushType: 'STRETCH', brushName: 'BLOCKBUSTER', direction: 'FORWARD' }
+```
+
+`BLOCKBUSTER` is bold ink with torn ends, `MELODRAMA` a pen line, `NEW_WAVE` a dry wash. Short thick strokes come out like bow ties. Use it when the subject is painted. It isn't a way to make something look less like AI (`rounds.md`).
+
+**12. Pixel art, as shapes** and not as a picture: `pixels.md`.
+
 ## Pictures
 
 - Send them with `upload_assets`: ask for the addresses, post each file's bytes to its own one, straight away. They work once and expire in minutes. Eight at a time is fine.
@@ -138,6 +179,8 @@ https://www.figma.com/proto/<file key>/<any name>?page-id=2%3A5&node-id=56-260&s
 2. **Measure.** Paste `scripts/figma-check.js` into one `use_figma` call and change its last line. It reads the pixels behind every piece of text, so it works over pictures, and lists low contrast, small or cut-off text, words on top of words, one-word last lines, small targets, missing fonts, layers nobody named, and text or colour without a style or variable.
 3. **Play it** in a browser, at desktop and phone size. Scroll it slowly, scroll it fast, click everything twice, use the keys. Most of what's wrong with a prototype can't be seen in a still.
 4. **Test the navigation in every mode.** Put temporary copies side by side, one for each, look, and delete them.
+5. **Look closely at the parts people will point at.** Put a slice over one, `await slice.screenshot({ scale: 2, contentsOnly: false })`, and remove it in the same call. Five a call at most, each with its own name: two with the same name, size and place come back as one.
+6. **Type something longer into every label,** and three figures where there are two.
 
 `eye.py` can't open a Figma file. In step 6 of `SKILL.md`, these take its place.
 
@@ -151,6 +194,14 @@ https://www.figma.com/proto/<file key>/<any name>?page-id=2%3A5&node-id=56-260&s
 | Something is there but you can't see it | It's on the page, not in your frame. Check `parent` |
 | The fixed layer won't change with the scroll | It has a mode of its own. Clear it |
 | The film stops on the wrong picture | The timeline is shorter than the delay. Read both back |
+| A see-through colour comes out solid | Opacity on a colour that's tied to a variable gets lost, straight away or in the copies. Set it on the layer |
+| A drawing isn't where you put it | Setting `vectorPaths` moves the layer by the path's own corner. Set `x` and `y` afterwards |
+| A sign stops growing with its words | `resize` turned that off. Set `layoutSizingHorizontal = 'HUG'` after it |
+| Something is cut off at the edge of an auto layout | `createAutoLayout` clips. Set `clipsContent = false` |
+| You can't move or resize a part inside a copy | Nobody can. Make a variant with the part where you need it |
+| "Node does not exist", halfway through changing a copy | You hid a part of it, and hidden parts drop out of `children`. Start the script with `figma.skipInvisibleInstanceChildren = false` |
+| A variant is missing from the list | There's a comma in its name. Commas separate the properties |
+| Dashes are squeezed at the ends | Make the line a whole number of dashes and gaps long. A pattern takes eight numbers at most |
 | A change half worked, then failed | The answer says whether it's safe to repeat. If not, look at the file first |
 
 Take out every test frame you made. Save a version (`save_file_version`) at each point you'd want back.

@@ -273,6 +273,66 @@ function unfocused() {
   return out;
 }
 
+// ---- using it
+
+const FIELDS = 'input:not([type="hidden"]),select,textarea';
+const hand = (el) => getComputedStyle(el).cursor === 'pointer';
+const called = (el) => (nameOf(el) || [...(el.labels || [])].map((l) => l.textContent.trim()).join(' ') || tag(el)).slice(0, 48);
+
+// Everything a visitor would try to press: real controls, and anything that turns the pointer into a hand.
+const pressables = () => {
+  const dialog = document.querySelector(':modal');
+  return [...document.querySelectorAll('body *')].filter((el) => {
+    if (el.disabled || (dialog && !dialog.contains(el)) || el.closest('[inert],[aria-disabled="true"]') || !shown(el)) return false;
+    if (el.matches(`${CONTROLS},${FIELDS}`)) return true;
+    return hand(el) && !(el.parentElement && hand(el.parentElement)) && !el.closest(`${CONTROLS},label`) && !el.querySelector(`${CONTROLS},${FIELDS}`);
+  });
+};
+
+const middle = (el) => {
+  const r = [...el.getClientRects()].sort((a, b) => b.width * b.height - a.width * a.height)[0] || el.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+};
+const inWindow = ([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
+
+// Whatever would get the press instead: [its name, what's on top of it, the name of that if it can be pressed too]
+async function covered(whole) {
+  const out = [];
+  for (const el of pressables().slice(0, 200)) {
+    if (whole && !inWindow(middle(el))) {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    const at = middle(el);
+    if (!inWindow(at) || !shown(el)) continue;
+    const top = document.elementFromPoint(...at);
+    if (!top || el.contains(top) || [...(el.labels || [])].some((l) => l.contains(top))) continue;
+    if (top.contains(el) && getComputedStyle(el).pointerEvents !== 'none') continue; // between two lines, or through a hole in a drawing
+    const other = top.closest(`${CONTROLS},${FIELDS},label`);
+    out.push([called(el), where(top), other && !other.contains(el) ? called(other) : '']);
+  }
+  if (whole) scrollTo({ top: 0, behavior: 'instant' });
+  return out;
+}
+
+const ARROWS = '[role="tablist"],[role="menu"],[role="menubar"],[role="listbox"],[role="radiogroup"],[role="toolbar"],[role="grid"],[role="tree"]';
+function remember() {
+  window.eyeThings = pressables();
+  return window.eyeThings.map((el) => ({ name: called(el), where: where(el), href: el.href || '', arrows: el.type === 'radio' || !!el.closest(ARROWS) }));
+}
+
+function focused() {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const same = window.eyeLast === el && el.tagName !== 'IFRAME';
+  window.eyeLast = el;
+  const seen = [el, ...(el.labels || [])].some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 2 && r.height > 2 && r.right > 4 && r.bottom > 4 && r.left < innerWidth - 4 && r.top < innerHeight - 4;
+  });
+  return { n: window.eyeThings.indexOf(el), name: called(el), where: where(el), seen, same };
+}
+
 const endless = () => [...new Set(document.getAnimations()
   .filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity && a.effect.getTiming().duration > 1
     && a.timeline instanceof DocumentTimeline && a.effect.target && shown(a.effect.target))

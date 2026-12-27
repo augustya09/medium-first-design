@@ -37,12 +37,18 @@ class Skill(unittest.TestCase):
             for flag in set(re.findall(r"(?<![\w-])--[a-z][a-z-]+", text)):
                 self.assertIn(f'"{flag}"', PROGRAMS, f"{name} mentions {flag}")
 
+    def test_every_command_it_mentions_is_real(self):
+        used = {(name, c) for name, text in TEXTS.items() for c in re.findall(r"eye\.py ([a-z]+)\b", text)}
+        self.assertGreaterEqual({c for _, c in used}, {"look", "measure", "keep", "compare", "try"}, "nobody would know it's there")
+        for name, command in sorted(used):
+            self.assertIn(f'add_parser("{command}")', PROGRAMS, f"{name} uses eye.py {command}")
+
     def test_every_function_it_mentions_is_real(self):
-        toolboxes = ["draw.js", "laws.js"]
+        toolboxes = ["draw.js", "laws.js", "dots.js"]
         code = "; ".join(f"const {n[:-3]} = require({str(SKILL / 'scripts' / n)!r})" for n in toolboxes)
-        real = subprocess.run(["node", "-e", code + "; console.log([...Object.keys(draw).map(k => 'draw.' + k), ...Object.keys(laws).map(k => 'laws.' + k)].join(' '))"],
+        real = subprocess.run(["node", "-e", code + "; console.log(Object.entries({ draw, laws, dots }).flatMap(([box, tools]) => Object.keys(tools).map(k => box + '.' + k)).join(' '))"],
                               capture_output=True, text=True, check=True).stdout.split()
-        used = {(name, f) for name, text in TEXTS.items() for f in re.findall(r"\b((?:draw|laws)\.(?!js\b)[a-zA-Z]+)", text)}
+        used = {(name, f) for name, text in TEXTS.items() for f in re.findall(r"\b((?:draw|laws|dots)\.(?!js\b)[a-zA-Z]+)", text)}
         self.assertGreater(len({f for _, f in used}), 12)
         for name, f in sorted(used):
             self.assertIn(f, real, f"{name} mentions {f}")
@@ -102,8 +108,20 @@ class Skill(unittest.TestCase):
         words = [re.escape(w) for w in mine.read_text(encoding="utf-8").split("\n") if w.strip()] if mine.exists() else []
         wanted = re.compile("|".join([always] + words), re.I)
         for path in [*SKILL.rglob("*"), *(ROOT / "examples").rglob("*"), *(ROOT / "tests").rglob("*.*js"), ROOT / "README.md"]:
-            if path.is_file() and path.suffix in (".md", ".py", ".js", ".mjs"):
+            if path.is_file() and path.suffix in (".md", ".py", ".js", ".mjs", ".html"):
                 self.assertIsNone(wanted.search(path.read_text(encoding="utf-8")), path)
+
+
+class NightMarket(unittest.TestCase):
+    """The example page is one file, so it carries a copy of dots.js."""
+    def test_it_carries_the_dots_js_you_get(self):
+        page = (ROOT / "examples" / "late" / "index.html").read_text(encoding="utf-8")
+        self.assertIn((SKILL / "scripts" / "dots.js").read_text(encoding="utf-8"), page, "run examples/late/make.py")
+
+    def test_the_front_page_shows_it(self):
+        front = (ROOT / "README.md").read_text(encoding="utf-8")
+        for file in ("examples/late/index.html", "examples/late/late.webp"):
+            self.assertTrue(f"({file})" in front, file)
 
 
 class FrontPage(unittest.TestCase):

@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late, a night market</title>
+<meta name="description" content="Six stalls under the railway arches, every Friday from eight until two.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><path fill='%23171226' d='M0 0h8v8H0z'/><path fill='%23ffd66b' d='M2 1h2v4h3v2H2z'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;700&family=Tiny5&display=swap">
+<style>
+  :root { --night: #171226; --bar: #0d0a17; --cream: #ffeed2; --lilac: #b9aad6; --bulb: #ffd66b; --dot: 4px }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--night); color: var(--cream); font: 18px/1.45 'Familjen Grotesk', sans-serif }
+  main { padding: 40px 24px; max-width: 60ch }
+  h1 { font-size: 56px; line-height: 1 }
+  main ul { padding: 0; margin: 24px 0; list-style: none }
+  main li + li { margin-top: 8px }
+
+  /* with scripts: the street fills the window, and the words above go where they belong in it */
+  .on main { max-width: none; padding: 0; height: 430vh }
+  .on.still main { height: 100vh }
+  .on #stage { position: sticky; top: 0; height: 100vh; overflow: hidden }
+  canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated }
+  .on h1, .on li { position: absolute; margin: 0 }
+  .on ul { margin: 0 }
+  .on button { position: absolute; inset: 0; width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer }
+  .on h1 button { color: transparent }
+  .on li button { display: flex; justify-content: center; font: calc(var(--dot) * 8)/1 'Tiny5', monospace; color: var(--lilac) }
+  .on li button span { margin-top: calc(var(--dot) * 1) }
+  .on li.lit button { color: var(--cream) }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px }
+  .on li button:hover { color: #fff }
+  .on #bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px 32px; padding: 12px 24px; background: var(--bar) }
+  #when { font-weight: 700 }
+  #keep { flex: none; padding: 10px 18px; background: var(--bulb); color: #1a1020; font-weight: 700; text-decoration: none }
+  #keep:hover { background: #fff }
+  @media (max-width: 700px) { .on #bar { flex-direction: column; align-items: stretch; text-align: center; padding: 12px 16px 16px; font-size: 17px } #says { min-height: 2.9em } }
+  @media (max-height: 480px) { .on #bar { flex-direction: row; text-align: left; padding: 6px 16px; font-size: 14px; line-height: 1.3 } #says { min-height: 0 } #keep { padding: 11px 14px } }
+</style>
+<main>
+  <div id="stage">
+    <h1>Late</h1>
+    <ul>
+      <li><b>Dumplings</b> <i>Twelve for six. Ask for the burnt ones.</i></li>
+      <li><b>Tea</b> <i>One pot, one size, no list of flavours.</i></li>
+      <li><b>Records</b> <i>Nothing after 1984. He'll play you the first side.</i></li>
+      <li><b>Plants</b> <i>All of them grew up on the same balcony.</i></li>
+      <li><b>Knives</b> <i>Bring yours. It takes four minutes and it's loud.</i></li>
+      <li><b>Fortunes</b> <i>She'll tell you to go home. Nobody does.</i></li>
+    </ul>
+    <div id="bar">
+      <div><p id="when">Every Friday, eight until two, under the arches on Platform Road.</p><p id="says" role="status"></p></div>
+    </div>
+  </div>
+</main>
+<script>/* dots.js, put here by make.py */
+/* dots.js: pictures made of square dots, as exact shapes, and letters made of joined-up pieces.
+   Paste it at the top of a use_figma script, load it in a page, or require it in Node.
+   A picture is typed one letter a dot. A full stop or a space is empty.
+     const lamp = dots.art(`
+       .kkk.
+       kyywk
+       kyyyk
+       .kkk.
+       ..k..`)
+     for (const s of dots.shapes(lamp, { size: 3 })) { ... }     // one path a colour, bottom one first
+   It's kept as { w, h, d }, where d has a letter for every dot, row by row, or null. So a scene can be drawn
+   by code, or sent somewhere as JSON. Paths use M, L and Z only. */
+const dots = (() => {
+  const round = v => Math.round(v * 1000) / 1000
+  const trim = text => {                    // without the empty lines and the margin that come from the code around it
+    const lines = text.replace(/^\s*\n|\n\s*$/g, '').split('\n'), used = lines.filter(l => l.trim())
+    const margin = Math.min(...used.map(l => l.search(/\S/)))
+    return lines.map(l => l.slice(margin).trimEnd())
+  }
+
+  const blank = (w, h) => ({ w, h, d: Array(w * h).fill(null) })
+  const dot = (pic, x, y, ink) => { if (x >= 0 && y >= 0 && x < pic.w && y < pic.h) pic.d[y * pic.w + x] = ink; return pic }
+  const rect = (pic, x, y, w, h, ink) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) dot(pic, x + i, y + j, ink); return pic }
+  const art = text => {
+    const lines = trim(text), pic = blank(Math.max(...lines.map(l => l.length)), lines.length)
+    lines.forEach((l, y) => [...l].forEach((c, x) => dot(pic, x, y, c === '.' || c === ' ' ? null : c)))
+    return pic
+  }
+  // One picture into another. flip looks the other way, swap changes inks: a crowd needs both, or it's the same person six times.
+  const put = (pic, other, x, y, { flip = false, swap = {} } = {}) => {
+    for (let j = 0; j < other.h; j++) for (let i = 0; i < other.w; i++) {
+      const ink = other.d[j * other.w + (flip ? other.w - 1 - i : i)]
+      if (ink) dot(pic, x + i, y + j, swap[ink] ?? ink)
+    }
+    return pic
+  }
+  // The same picture with a line one dot thick round it, so one dot bigger on every side.
+  const outline = (pic, ink) => {
+    const out = put(blank(pic.w + 2, pic.h + 2), pic, 1, 1), full = (x, y) => x > 0 && y > 0 && x <= pic.w && y <= pic.h && pic.d[(y - 1) * pic.w + x - 1]
+    for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++)
+      if (!full(x, y) && (full(x - 1, y) || full(x + 1, y) || full(x, y - 1) || full(x, y + 1))) dot(out, x, y, ink)
+    return out
+  }
+  // Light falling off with two inks: use the lighter one wherever the light, 0 to 1, is more than this.
+  const dither = (x, y) => ([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y & 3) * 4 + (x & 3)] + .5) / 16
+
+  // Round every edge with the filled side on the right. Holes come out the other way round, so a non-zero fill leaves them open.
+  const loops = (on, w, h) => {
+    const full = (x, y) => x >= 0 && y >= 0 && x < w && y < h && on[y * w + x], from = new Map(), out = []
+    const edge = (x, y, ...way) => { const k = y * (w + 1) + x; if (!from.has(k)) from.set(k, []); from.get(k).push(way) }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (full(x, y)) {
+      if (!full(x, y - 1)) edge(x, y, 1, 0)
+      if (!full(x + 1, y)) edge(x + 1, y, 0, 1)
+      if (!full(x, y + 1)) edge(x + 1, y + 1, -1, 0)
+      if (!full(x - 1, y)) edge(x, y + 1, 0, -1)
+    }
+    while (from.size) {
+      const start = from.keys().next().value, first = from.get(start)[0], points = []
+      let k = start, x = start % (w + 1), y = Math.floor(start / (w + 1)), way = null
+      do {
+        const ways = from.get(k)            // two, where two dots touch only at a corner: turn right, and they stay apart
+        const next = ways.splice(way ? Math.max(0, ways.findIndex(([dx, dy]) => way[0] * dy > way[1] * dx)) : 0, 1)[0]
+        if (!ways.length) from.delete(k)
+        if (!way || next[0] !== way[0] || next[1] !== way[1]) points.push([x, y])
+        way = next; x += way[0]; y += way[1]; k = y * (w + 1) + x
+      } while (k !== start)
+      if (first[0] === way[0] && first[1] === way[1]) points.shift()     // it started halfway along an edge
+      out.push(points)
+    }
+    return out
+  }
+
+  // One path a colour, in the order to paint them: the biggest first, and each runs on under those above it, so no
+  // hairline shows between two colours at any size. under is the ink that goes to the bottom, usually the outline.
+  // x and y are where the path starts: set them on the layer after its path.
+  const shapes = (pic, { size = 1, x = 0, y = 0, under } = {}) => {
+    const spots = {}
+    pic.d.forEach((ink, i) => { if (ink) (spots[ink] ??= []).push(i) })
+    const inks = Object.keys(spots).sort((a, b) => (b === under) - (a === under) || spots[b].length - spots[a].length)
+    return inks.map((ink, i) => {
+      const on = new Uint8Array(pic.w * pic.h)
+      for (const above of inks.slice(i)) for (const n of spots[above]) on[n] = 1
+      const paths = loops(on, pic.w, pic.h).map(p => p.map(q => [round(x + q[0] * size), round(y + q[1] * size)]))
+      const xs = paths.flat().map(q => q[0]), ys = paths.flat().map(q => q[1]), left = Math.min(...xs), top = Math.min(...ys)
+      return { ink, d: paths.map(p => p.map((q, j) => (j ? 'L' : 'M') + q.join(' ')).join(' ') + ' Z').join(' '),
+        x: left, y: top, w: round(Math.max(...xs) - left), h: round(Math.max(...ys) - top) }
+    })
+  }
+  const svg = (pic, palette, { size = 1, under } = {}) => {
+    const w = pic.w * size, h = pic.h * size, paths = shapes(pic, { size, under }).map(s => {
+      if (!palette[s.ink]) throw new Error(`dots.svg: the palette has no "${s.ink}"`)
+      return `<path fill="${palette[s.ink]}" d="${s.d}"/>`
+    })
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${paths.join('')}</svg>`
+  }
+
+  // ---- letters made of pieces that join: pipes, rails, roads, wires
+  const OPEN = { '═': 'RL', '║': 'UD', '╔': 'RD', '╗': 'DL', '╚': 'UR', '╝': 'UL', '╠': 'URD', '╣': 'UDL', '╦': 'RDL', '╩': 'URL', '╬': 'URDL' }
+  const WAYS = 'URDL'                       // up, right, down, left
+  // Type the word with those characters. Each comes back as a piece: where it is, its open sides, and the ones that meet nothing and need a cap.
+  const joints = text => {
+    const lines = trim(text), open = (x, y) => OPEN[(lines[y] || '')[x]] || '', out = []
+    lines.forEach((l, y) => [...l].forEach((c, x) => {
+      if (c === ' ' || c === '.') return
+      if (!OPEN[c]) throw new Error(`dots.joints: "${c}" isn't a piece. There are ${Object.keys(OPEN).join(' ')}`)
+      const meets = { U: open(x, y - 1).includes('D'), R: open(x + 1, y).includes('L'), D: open(x, y + 1).includes('U'), L: open(x - 1, y).includes('R') }
+      out.push({ x, y, open: OPEN[c], loose: [...OPEN[c]].filter(w => !meets[w]).join('') })
+    }))
+    return out
+  }
+  // The open sides of a piece after some quarter turns clockwise.
+  const turn = (open, quarters = 1) => [...WAYS].filter((_, i) => open.includes(WAYS[((i - quarters) % 4 + 4) % 4])).join('')
+
+  return { art, blank, dot, rect, put, outline, dither, shapes, svg, joints, turn }
+})()
+if (typeof module !== 'undefined') module.exports = dots
+</script>
+<script>
+// What will change is up here.
+const MARKET = { day: 5, from: 20, until: 26, where: 'under the arches on Platform Road' }      // Friday, 8 pm to 2 am
+
+const PALETTE = {
+  k: '#0b0814', d: '#130e20', e: '#251b38', f: '#1d152d', g: '#33264b',                          // the dark
+  1: '#54283a', 2: '#8c4039', 3: '#c9693f', 4: '#f2a552',                                        // brick, by lamplight
+  y: '#ffd66b', w: '#fff3d6', r: '#d63a2f', R: '#8f1f2c', o: '#f08a34', p: '#7b4bb3', P: '#b487e0',
+  l: '#3f9c5a', L: '#8ed06a', D: '#1f5a48', b: '#2f63b8', B: '#7db4f0', n: '#8a5a34', N: '#c08a4e', c: '#c8713a', C: '#ffb870', x: '#9aa3b8', X: '#dfe6f2',
+  s: '#e9b08a', S: '#a86a48', z: '#6e4230', h: '#2a1a22', m: '#e86a8e', a: '#5f4a80',
+}
+const { art, blank, dot, rect, put, outline, dither, joints } = dots
+const paint = pic => {                                                                          // a picture, ready to be stamped on the street
+  const c = document.createElement('canvas'); c.width = pic.w; c.height = pic.h
+  const p = c.getContext('2d')
+  pic.d.forEach((ink, i) => { if (ink) { p.fillStyle = PALETTE[ink]; p.fillRect(i % pic.w, Math.floor(i / pic.w), 1, 1) } })
+  return c
+}
+const dark = pic => ({ ...pic, d: pic.d.map(ink => ink && 'd') })
+const between = (a, b, amount) => ({ ...a, d: a.d.map((ink, i) => amount > dither(i % a.w, Math.floor(i / a.w)) ? b.d[i] : ink) })
+
+// ---- people: three ways to stand, and everything else about them changed
+const WAYS = [`
+  .hhh.
+  .hss.
+  .hss.
+  ..s..
+  .ttt.
+  ttttt
+  t.tts
+  s.tt.
+  ..bb.
+  .bbb.
+  .b.b.
+  .b.b.
+  .k.k.`, `
+  .hhh...
+  .hss...
+  .hss...
+  ..s....
+  .ttt...
+  ttttttw
+  t.ttsww
+  s.tt...
+  ..bb...
+  ..bb...
+  .b.b...
+  .b.b...
+  .k.k...`, `
+  hhh.
+  hss.
+  .s..
+  ttt.
+  ttts
+  s.t.
+  bbb.
+  b.b.
+  k.k.`].map(art)
+const LOOKS = [{ t: 'm', b: 'b' }, { h: 'n', t: 'l', b: 'a' }, { s: 'S', h: 'k', t: 'y', b: 'R' }, { s: 'z', h: 'k', t: 'X', b: 'p' }, { h: 'r', t: 'b', b: 'x' }, { s: 'S', h: 'h', t: 'r', b: 'D' }, { h: 'x', t: 'D', b: 'n' }, { s: 'z', h: 'h', t: 'o', b: 'b' }]
+const person = (way, look, flip) => { const p = put(blank(WAYS[way].w, WAYS[way].h), WAYS[way], 0, 0, { flip, swap: { t: 'x', b: 'a', ...LOOKS[look] } }); return { lit: paint(p), dark: paint(dark(p)), h: p.h } }
+
+// ---- the six stalls, each by a different hand
+const stall = draw => { const p = blank(40, 40), R = (x, y, w, h, ink) => rect(p, x, y, w, h, ink); draw(R, p); return p }
+const keeper = (p, x, y, look, flip) => put(p, WAYS[0], x, y, { flip, swap: { t: 'x', b: 'a', ...LOOKS[look] } })
+const STALLS = [
+  stall((R, p) => {                                                                             // dumplings
+    keeper(p, 17, 14, 5)
+    for (let i = 0; i < 4; i++) { R(2 + i * 9, 3, 8, 8, 'r'); R(2 + i * 9, 10, 8, 1, 'R'); R(5 + i * 9, 5, 2, 3, 'w') }
+    R(1, 2, 38, 1, 'n')
+    for (const [x, n] of [[5, 3], [26, 2]]) for (let i = 0; i < n; i++) { R(x, 22 - i * 4, 10, 3, 'N'); R(x, 24 - i * 4, 10, 1, 'n') }
+    for (const [x, y] of [[8, 11], [9, 10], [8, 9], [11, 12], [12, 11], [30, 16], [31, 15], [30, 14]]) dot(p, x, y, 'w')
+    R(1, 25, 38, 2, 'C'); R(2, 27, 36, 13, 'o'); for (let x = 4; x < 38; x += 6) R(x, 27, 3, 13, 'c')
+  }),
+  stall((R, p) => {                                                                             // tea
+    for (let i = 0; i < 5; i++) R(16 - i * 4, 3 + i, 8 + i * 8, 1, i % 2 ? 'L' : 'l')
+    for (let x = 0; x < 40; x += 8) { R(x, 8, 4, 2, 'l'); R(x + 4, 8, 4, 2, 'L') }
+    R(19, 10, 2, 18, 'n')
+    keeper(p, 7, 14, 6)
+    R(24, 14, 11, 13, 'c'); R(25, 14, 3, 13, 'C'); R(26, 12, 7, 2, 'c'); R(28, 10, 3, 2, 'n'); R(35, 21, 3, 1, 'C'); R(37, 22, 1, 2, 'C'); R(24, 19, 11, 1, 'n')
+    R(1, 27, 38, 2, 'N'); R(3, 29, 34, 6, 'n'); for (let x = 3; x < 20; x += 5) { R(x, 25, 3, 2, 'w'); dot(p, x + 3, 25, 'w') }
+    for (const x of [6, 27]) { R(x + 1, 33, 5, 7, 'k'); R(x, 34, 7, 5, 'k'); R(x + 2, 35, 3, 3, 'x') }
+  }),
+  stall((R, p) => {                                                                             // records
+    const COVERS = 'rBoLmybP'
+    for (let i = 0; i < 8; i++) { const x = 2 + i % 4 * 9.5 | 0, y = 3 + (i >> 2) * 9; R(x, y, 8, 8, COVERS[i]); R(x + 2, y + 2, 4, 4, COVERS[(i + 3) % 8]) }
+    keeper(p, 18, 19, 3, true)
+    for (const x of [1, 21]) { R(x, 27, 18, 13, 'n'); for (let i = 0; i < 8; i++) R(x + 1 + i * 2, 24 + i % 3, 1, 5, COVERS[(i * 5 + x) % 8]); R(x, 29, 18, 1, 'N'); R(x, 34, 18, 1, 'h') }
+  }),
+  stall((R, p) => {                                                                             // plants
+    keeper(p, 17, 19, 1)
+    for (const y of [15, 27]) { R(1, y, 14, 1, 'N'); R(25, y, 14, 1, 'N') }
+    R(1, 6, 1, 34, 'n'); R(38, 6, 1, 34, 'n')
+    const pot = (x, y, tall, ink) => { R(x, y - 4, 4, 4, 'c'); R(x, y - 4, 4, 1, 'C'); for (let i = 0; i < tall; i++) { dot(p, x + (i % 2 ? 0 : 3), y - 5 - i, ink); R(x + 1, y - 5 - i, 2, 1, i % 3 ? 'l' : 'L'); if (i % 2) dot(p, x + (i % 4 > 1 ? -1 : 4), y - 6 - i, ink) } }
+    pot(3, 15, 5, 'L'); pot(9, 15, 7, 'l'); pot(27, 15, 6, 'L'); pot(33, 15, 4, 'm'); pot(3, 27, 6, 'l'); pot(9, 27, 4, 'y'); pot(27, 27, 5, 'l'); pot(33, 27, 7, 'L')
+    pot(2, 40, 7, 'L'); pot(8, 40, 5, 'm'); pot(28, 40, 6, 'l'); pot(34, 40, 8, 'L')
+    for (const [x, n] of [[13, 7], [20, 5], [24, 9]]) for (let i = 0; i < n; i++) dot(p, x + i % 2, 3 + i, i % 3 ? 'l' : 'L')
+    R(1, 2, 38, 1, 'n')
+  }),
+  stall((R, p) => {                                                                             // knives
+    for (let i = 0; i < 4; i++) R(17 - i * 5, 3 + i, 6 + i * 10, 1, i % 2 ? 'y' : 'o')
+    for (let x = 2; x < 38; x += 6) R(x, 7, 3, 2, 'y')
+    R(19, 7, 2, 12, 'n'); keeper(p, 23, 16, 7, true)
+    R(8, 19, 7, 11, 'x'); R(6, 21, 11, 7, 'x'); R(10, 23, 3, 3, 'k'); R(8, 20, 3, 1, 'X')
+    R(4, 29, 16, 2, 'N'); R(6, 31, 2, 9, 'n'); R(16, 31, 2, 9, 'n'); R(4, 38, 10, 1, 'n')
+    for (const [x, y] of [[4, 19], [2, 17], [3, 21], [1, 20], [5, 16], [0, 23], [2, 14]]) dot(p, x, y, y % 2 ? 'y' : 'w')
+    R(22, 29, 17, 11, 'n'); R(21, 28, 19, 1, 'N'); for (let i = 0; i < 5; i++) { R(23 + i * 3, 31, 1, 5 - i % 2, 'X'); R(23 + i * 3, 35 - i % 2, 1, 3, 'h') }
+  }),
+  stall((R, p) => {                                                                             // fortunes
+    for (let y = 5; y < 40; y++) { const half = Math.min(19, 2 + (y - 5) * 1.1 | 0); for (let x = -half; x <= half; x++) dot(p, 20 + x, y, Math.floor((x + 40) / Math.max(2, half / 3)) % 2 ? 'p' : 'P') }
+    R(11, 20, 18, 20, 'h'); R(13, 17, 14, 3, 'h'); R(9, 20, 2, 20, 'y'); R(29, 20, 2, 20, 'y')
+    keeper(p, 17, 19, 4); R(17, 18, 5, 2, 'm'); R(16, 20, 1, 4, 'm')
+    R(12, 31, 16, 2, 'r'); R(12, 33, 16, 7, 'R'); for (let i = 0; i < 4; i++) { R(14 + i * 3, 28 + (i === 1 || i === 2 ? 0 : 1), 2, 3, 'w') }
+    R(19, 1, 2, 4, 'y'); R(18, 2, 4, 2, 'y')
+  }),
+]
+
+// ---- an arch of the viaduct, 48 wide and 58 high, with a stall in it. The lamp decides what you can see.
+const ARCH = { w: 48, h: 58, sign: 12 }
+const arch = (goods, light) => {
+  const p = blank(ARCH.w, ARCH.h)
+  for (let y = 0; y < ARCH.h; y++) for (let x = 0; x < ARCH.w; x++) {
+    const up = y - ARCH.sign, across = Math.abs(x - 23.5), open = across < 20 && up >= 0 && (up >= 20 || across ** 2 + (up - 20) ** 2 < 400)
+    if (open) {
+      const near = (1.12 - Math.hypot(across, (up - 8) * .8) / 36) * 4.4 * light, step = Math.floor(near) + (near % 1 > dither(x, y) ? 1 : 0)
+      dot(p, x, y, light && step > 0 ? '1234'[Math.min(3, step - 1)] : 'd')
+    } else {
+      const course = Math.floor(y / 5), joint = y % 5 === 4 || (x + course % 2 * 5) % 10 === 9, rim = across < 22 && (up >= 20 || across ** 2 + (up - 20) ** 2 < 484) && up > -2
+      dot(p, x, y, rim ? light ? '2' : 'g' : joint ? 'f' : 'e')
+    }
+  }
+  rect(p, 1, 1, 46, 10, 'k'); if (goods) { rect(p, 1, 0, 46, 1, light ? '3' : 'g'); rect(p, 1, 11, 46, 1, light ? '3' : 'g') } else rect(p, 1, 1, 46, 10, 'e')
+  if (goods) {
+    put(p, light ? goods : dark(goods), 4, 18)
+    rect(p, 23, 12, 1, 3, 'k'); rect(p, 22, 15, 3, 3, light ? 'w' : 'g'); if (light) { rect(p, 21, 16, 5, 1, 'y'); dot(p, 23, 18, 'y') }
+  }
+  return p
+}
+const STEPS = 4, arches = STALLS.map(goods => { const off = arch(goods, 0), on = arch(goods, 1); return Array.from({ length: STEPS + 1 }, (_, i) => paint(between(off, on, i / STEPS))) }), empty = paint(arch(null, 0))
+
+// ---- the name, wired up piece by piece. It's only lit once every piece joins.
+// It's as tall as the sky you have: a taller window gets more straight pieces.
+const name = more => joints(['║   ╔═╗ ═╦═ ╔══', ...Array(more).fill('║   ║ ║  ║  ║  '), '║   ╠═╣  ║  ╠══', ...Array(more).fill('║   ║ ║  ║  ║  '), '╚══ ║ ║  ║  ╚══'].join('\n'))
+const piece = ({ open, loose }, c, lit) => {
+  const p = blank(c, c), t = c === 12 ? 2 : 1, far = c - 1, wide = i => i >= t && i <= far - t, joined = [...open].filter(side => !loose.includes(side)).join('')
+  const cut = c === 12 ? 3 : 2, bend = open.length === 2 && !/^(UD|RL)$/.test(open)
+  const on = (x, y) => {
+    if (x < 0) return joined.includes('L') && wide(y); if (y < 0) return joined.includes('U') && wide(x)
+    if (x > far) return joined.includes('R') && wide(y); if (y > far) return joined.includes('D') && wide(x)
+    if (wide(x) && wide(y)) { const u = open.includes('L') ? far - t - x : x - t, v = open.includes('U') ? far - t - y : y - t; return !bend || u + v >= cut }
+    return joined.includes('U') && wide(x) && y < t || joined.includes('D') && wide(x) && y > far - t || joined.includes('L') && wide(y) && x < t || joined.includes('R') && wide(y) && x > far - t
+  }
+  for (let y = 0; y < c; y++) for (let x = 0; x < c; x++) if (on(x, y)) dot(p, x, y, on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1) ? lit ? 'r' : 'g' : lit ? 'C' : 'a')
+  const m = c / 2 - 1, bulb = (x, y, w, h) => { rect(p, x, y, w, h, lit ? 'w' : 'h') }
+  bulb(m, m, 2, 2); if (joined.includes('U')) bulb(m, 0, 2, 1); if (joined.includes('D')) bulb(m, far, 2, 1); if (joined.includes('L')) bulb(0, m, 1, 2); if (joined.includes('R')) bulb(far, m, 1, 2)
+  return paint(p)
+}
+const PIECES = {}, part = (q, c, lit) => PIECES[[c, q.open, q.loose, lit]] ??= piece(q, c, lit)
+let chance = 7; const random = () => (chance = chance * 16807 % 2147483647) / 2147483647
+const letterOf = q => Math.floor(q.x / 4)
+let NAME, READY, DONE
+const wire = more => {
+  NAME = name(more); NAME.rows = 3 + 2 * more
+  NAME.forEach(q => { q.turns = 1 + Math.floor(random() * 3); q.ready = .35 + letterOf(q) * .55 + q.y / NAME.rows * .3 + random() * .5 })
+  READY = [0, 1, 2, 3].map(n => Math.max(...NAME.filter(q => letterOf(q) === n).map(q => q.ready)) + .12); DONE = Math.max(...READY)
+}
+
+// ---- who turns up, at which stall, and when. Everything is worked out from how far down the page you are.
+const CROWD = STALLS.flatMap((_, n) => Array.from({ length: [3, 4, 3, 4, 3, 5][n] }, (_, i) => ({
+  n, way: Math.floor(random() * 3), look: (n * 3 + i * 5) % 8, at: [-15, 11, -4, 17, 4][i] + Math.floor(random() * 4), from: random() < .5 ? -1 : 1, late: i * .035 + random() * .03, row: i % 2 }))).map(q => ({ ...q, art: person(q.way, q.look, q.from > 0) }))
+const LIT = STALLS.map((_, n) => n ? .04 + (n - 1) * .175 : -1)                                 // the first is lit when you arrive, the last near the end
+
+// ---- the page
+const root = document.documentElement, $ = s => document.querySelector(s), canvas = document.createElement('canvas'), street = canvas.getContext('2d')
+const still = matchMedia('(prefers-reduced-motion: reduce)'), stage = $('#stage'), bar = $('#bar'), title = $('h1'), items = [...document.querySelectorAll('li')]
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual'                       // the evening starts at eight, every time
+scrollTo(0, 0)
+root.classList.add('on'); stage.prepend(canvas)
+title.innerHTML = '<button title="Wire it up again">Late</button>'
+const pressed = new Set()
+items.forEach((li, n) => {
+  const name = li.querySelector('b').textContent, words = li.querySelector('i').textContent
+  li.innerHTML = `<button><span>${name}</span></button>`
+  li.firstChild.onclick = () => { pressed.add(n); $('#says').textContent = `${name}. ${words}`; wake() }
+})
+$('#says').textContent = 'Scroll, and it fills up. Press a stall to hear about it.'
+
+const next = (now = new Date()) => {
+  const d = new Date(now); if (d.getHours() < MARKET.until - 24) d.setDate(d.getDate() - 1)      // at one in the morning it's still last night's
+  const days = (MARKET.day - d.getDay() + 7) % 7; d.setDate(d.getDate() + days); d.setHours(MARKET.from, 0, 0, 0)
+  return { start: d, when: now >= d ? 'On now, until two' : days === 0 ? 'Tonight, eight until two' : `${new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(d)}, eight until two` }
+}
+const { start, when } = next(), stampOf = d => d.toISOString().replace(/[-:]|\.\d+/g, '')
+$('#when').textContent = `${when}, ${MARKET.where}.`
+bar.insertAdjacentHTML('beforeend', '<a id="keep" download="late.ics">Add it to my calendar</a>')
+$('#keep').href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Late//EN', 'BEGIN:VEVENT', 'UID:late', `DTSTAMP:${stampOf(new Date())}`, `DTSTART:${stampOf(start)}`,
+  `DTEND:${stampOf(new Date(+start + (MARKET.until - MARKET.from) * 36e5))}`, 'SUMMARY:Late, the night market', `LOCATION:${MARKET.where}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'))
+
+// The number of dots follows the window. The size of a dot is always a whole number of pixels.
+let plan
+const fit = () => {
+  const W = stage.clientWidth, H = stage.clientHeight - bar.offsetHeight, tries = [6, 3, 2].map(across => {
+    const cell = across === 2 ? 8 : 12, wide = Math.max(across * ARCH.w - 12, cell * 15 + 6), high = cell * 5 + 8 + 6 / across * ARCH.h + 9
+    return { across, cell, high, dot: Math.floor(Math.min(W / wide, H / high)) }
+  })
+  plan = tries.reduce((a, b) => b.dot > a.dot ? b : a); plan.dot = Math.max(1, plan.dot)
+  const { dot, cell, across } = plan, w = Math.ceil(W / dot), h = Math.ceil(stage.clientHeight / dot), floor = Math.floor(H / dot) - 9
+  canvas.width = w; canvas.height = h; canvas.style.width = w * dot + 'px'; root.style.setProperty('--dot', dot + 'px')
+  const tiers = 6 / across, top = floor - tiers * ARCH.h, left = Math.round((w - across * ARCH.w) / 2)
+  const more = Math.max(1, Math.min(5, Math.floor((top - h * .08 - cell * 3) / cell / 2))); if (!NAME || NAME.rows !== 3 + 2 * more) wire(more)
+  Object.assign(plan, { w, h, floor, top, left, tiers, wordX: Math.round((w - cell * 15) / 2), wordY: top - cell * NAME.rows + (cell === 12 ? 2 : 1) })     // it stands on the roof
+  const place = (el, x, y, w, h) => Object.assign(el.style, { left: x * dot + 'px', top: y * dot + 'px', width: w * dot + 'px', height: h * dot + 'px' })
+  place(title, plan.wordX, plan.wordY, cell * 15, cell * NAME.rows)
+  items.forEach((li, n) => place(li, ...spot(n), ARCH.w, ARCH.h))
+}
+const spot = n => [plan.left + n % plan.across * ARCH.w, plan.top + Math.floor(n / plan.across) * ARCH.h]
+
+const clamp = v => Math.min(1, Math.max(0, v))
+const render = (t, p) => {
+  const { w, h, floor, top, left, tiers, cell, wordX, wordY } = plan
+  street.fillStyle = '#171226'; street.fillRect(0, 0, w, h)
+  street.fillStyle = PALETTE.k; street.fillRect(0, floor, w, h - floor)
+  const light = STALLS.map((_, n) => pressed.has(n) ? 1 : clamp((p - LIT[n]) / .03))
+  for (let row = 0; row < tiers; row++) for (let i = Math.floor(-left / ARCH.w) - 1; left + i * ARCH.w < w; i++) street.drawImage(empty, left + i * ARCH.w, top + row * ARCH.h)
+  STALLS.forEach((_, n) => street.drawImage(arches[n][Math.round(light[n] * STEPS)], ...spot(n)))
+  light.forEach((v, n) => {                                                                     // the pool of light in front of each
+    const [x, y] = spot(n), ground = y + ARCH.h
+    if (v > .5 && ground === floor) for (let j = 0; j < 7; j++) for (let i = 0; i < 48; i++) { const glow = (1 - j / 7) * (1.1 - Math.abs(i - 23.5) / 24); if (glow > dither(i, j)) { street.fillStyle = PALETTE[glow > .75 + dither(i, j) / 2 ? 2 : 1]; street.fillRect(x + i, ground + j, 1, 1) } }
+  })
+  for (const q of [...CROWD].sort((a, b) => a.row - b.row)) {
+    const come = clamp((p - LIT[q.n] - q.late) / .09); if (come <= 0) continue
+    const [x, y] = spot(q.n), goal = x + 21 + q.at, edge = q.from < 0 ? -8 : w + 8, at = Math.round(edge + (goal - edge) * come)
+    const under = STALLS.findIndex((_, n) => { const [sx, sy] = spot(n); return sy === y && at + 2 >= sx + 3 && at + 2 < sx + 45 })
+    street.drawImage(under >= 0 && light[under] > .5 ? q.art.lit : q.art.dark, at, y + ARCH.h - q.art.h + (y + ARCH.h === floor ? q.row * 3 : 0) - (come < 1 && Math.round(at / 3) % 2 ? 1 : 0))
+  }
+  for (const q of NAME) {
+    const lit = t >= READY[letterOf(q)], left = Math.max(0, (q.ready - t) / .16), quarters = Math.min(q.turns, left), snap = Math.floor(quarters) + Math.min(1, quarters % 1 * 1.6)
+    street.save(); street.imageSmoothingEnabled = false
+    street.translate(wordX + q.x * cell + cell / 2, wordY + q.y * cell + cell / 2); street.rotate(-snap * Math.PI / 2)
+    street.drawImage(part(q, cell, lit), -cell / 2, -cell / 2); street.restore()
+  }
+  items.forEach((li, n) => li.classList.toggle('lit', light[n] > .5))
+}
+
+let began = performance.now(), last = began, at = 0, asleep = true
+const frame = now => {
+  const dt = Math.min(.1, (now - last) / 1000), goal = scrollY / Math.max(1, root.scrollHeight - innerHeight), t = (now - began) / 1000
+  last = now; at += (goal - at) * (1 - Math.exp(-dt * 9)); if (Math.abs(goal - at) < .0005) at = goal
+  still.matches ? render(1e9, 1) : render(t, at)
+  asleep = still.matches || at === goal && t > DONE + .1                                          // nothing left to move, so stop drawing
+  if (!asleep) requestAnimationFrame(frame)
+}
+const wake = () => { if (asleep) { asleep = false; last = performance.now(); requestAnimationFrame(frame) } }
+const again = () => { root.classList.toggle('still', still.matches); fit(); wake() }
+title.firstChild.onclick = () => { began = performance.now(); wake() }
+addEventListener('scroll', wake, { passive: true }); addEventListener('resize', again); still.addEventListener('change', again)
+document.fonts.ready.then(again); again()
+</script>
+</html>

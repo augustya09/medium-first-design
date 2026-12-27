@@ -43,6 +43,8 @@ Claude checks its own work by taking pictures of it. For that it needs Python 3.
 | "Enhance this site, but don't move anything" | fixes what's hard to read, and checks that nothing went missing |
 | "Turn this page into a poster and an email" | keeps the idea, and rebuilds it for each one |
 | "Make it in Figma, and make it wild" | builds a file with a phone version and a prototype you can click |
+| "It still looks AI" | finds the few things that give it away, and leaves the rest alone |
+| "Keep that one, but play around with the button" | makes three or four versions where only the button changes |
 | "Just go" | skips the questions |
 
 It covers websites, apps and dashboards, phone screens, print, social posts, slides, email, and anything else people look at.
@@ -100,6 +102,16 @@ The poster shows the strings at actual size. The carousel sends you looking for 
 
 ![A tall golden poster headed Actual size, three carousel cards with piano strings running across them, two slides with sound waves, and a short email](examples/one-idea.webp)
 
+### A page that opens, moves and fills up
+
+That night market again, built, with C as the answer. You arrive to one lit stall, and scrolling is the evening:
+
+![Two views of a pixel-art night market under railway arches, and one on a phone. In the first, one stall is lit and the name Late is still being wired together. In the others every stall is lit, crowds have come, and Late stands in red bulbs on the roof](examples/late/late.webp)
+
+The name puts itself together out of a kit of parts, and a taller window gets taller letters. The stalls are real buttons, and the way to put it in your calendar never leaves the screen. Ask for less motion and it's all there from the start. [The whole page is one file](examples/late/index.html): download it and open it.
+
+A picture can't tell you whether a page like this works, so Claude uses it too. It watches the opening, stops ten times on the way down, goes round with the Tab key, refreshes halfway, and tries it in seven window shapes and without scripts.
+
 ### Something nobody's seen before
 
 Ask for wild, and Claude works from [a harder brief](skill/medium-first-design/references/wild.md). It turns on one sentence:
@@ -114,7 +126,7 @@ That's a Figma file, with a phone version, a prototype and notes for the develop
 
 ![Ten square pictures under one low sun: sunflower seeds, an island in layers, sand on a singing plate, cracked mud, iron filings round a magnet, a branching river, sagging flags, a record, the moon through a month, and denim](examples/laws/sheet.jpg)
 
-The piano workshop is made up. The sundial page is an unofficial concept, and has no connection to the monument.
+The piano workshop and the night market are made up. The sundial page is an unofficial concept, and has no connection to the monument.
 
 ## What's inside
 
@@ -128,12 +140,16 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 |---|---|
 | [`SKILL.md`](skill/medium-first-design/SKILL.md) | The method: your taste, then seven steps from reading the medium to handing over |
 | [`references/taste.md`](skill/medium-first-design/references/taste.md) | The opening: what to ask for, how to read a picture, what makes a question worth asking |
+| [`references/rounds.md`](skill/medium-first-design/references/rounds.md) | What to do when you come back with changes: how to read them, what gives AI work away, how to make versions |
 | [`references/enhance.md`](skill/medium-first-design/references/enhance.md) | Improving something people already use, and proving nothing was lost |
 | [`references/media/`](skill/medium-first-design/references/media) | One guide for each medium: how it's met, what only it can do, sizes, how to test it |
 | [`references/craft.md`](skill/medium-first-design/references/craft.md) | Type, colour, space, pictures, motion, words, and the default looks to avoid |
 | [`references/wild.md`](skill/medium-first-design/references/wild.md) | The harder brief: twelve lines, how to follow each one, and how to score the result honestly |
-| [`references/figma.md`](skill/medium-first-design/references/figma.md) | Figma as a studio: how to lay out the file, seven tricks, prototypes, checking |
-| [`scripts/eye.py`](skill/medium-first-design/scripts/eye.py) | Takes pictures of a page, measures it, compares before with after, and checks that nothing went missing |
+| [`references/figma.md`](skill/medium-first-design/references/figma.md) | Figma as a studio: how to lay out the file, tricks that have been run, prototypes, checking |
+| [`references/pixels.md`](skill/medium-first-design/references/pixels.md) | Pixel art and anything else made of dots: one grid, the fonts that fit it, crowds, letters from a kit |
+| [`references/play.md`](skill/medium-first-design/references/play.md) | Pages with an opening, a camera or a game in them, and how the show stays out of the way |
+| [`scripts/eye.py`](skill/medium-first-design/scripts/eye.py) | Takes pictures of a page, measures it, uses it like a visitor, compares before with after, and checks that nothing went missing |
+| [`scripts/dots.js`](skill/medium-first-design/scripts/dots.js) | Turns typed-in dots into clean shapes, for a page or for Figma |
 | [`scripts/laws.js`](skill/medium-first-design/scripts/laws.js) and [`draw.js`](skill/medium-first-design/scripts/draw.js) | Growth, sound, gravity, wind, weaving, the moon and more, as exact shapes |
 | [`scripts/relief.py`](skill/medium-first-design/scripts/relief.py) | Gives those shapes a height and photographs them under a real sun. It lit the title of this page |
 | [`scripts/figma-check.js`](skill/medium-first-design/scripts/figma-check.js) | Measures a Figma design: contrast over pictures, cut-off text, small buttons |
@@ -142,8 +158,9 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 
 ## What hasn't been tried
 
-- The opening, with the pictures and questions, is new. Nobody has sent it real pictures yet.
-- The Figma and wild guides have made one piece, the sundial, in the same session that wrote them.
+- The opening, with the pictures and questions, has been run once with somebody's real pictures.
+- The Figma and wild guides have made two pieces: the sundial, and a college festival's landing page. Claude made both in the session that wrote the guides.
+- The three newest guides, on rounds of changes, dot art and pages that move, come from that landing page. No fresh session has worked from them yet.
 - The guides for phone apps, signs and packaging haven't been used on a real job.
 - The skill hasn't been run on claude.ai.
 

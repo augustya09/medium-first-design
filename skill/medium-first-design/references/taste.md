@@ -14,6 +14,7 @@ Their pictures say how it should **feel**. The medium and the subject still deci
 | Nobody's there to answer: a scheduled or background run | The same |
 | They only want a tidy-up: "fix the spacing", "clean this up" | No stops, and no note |
 | They've already sent pictures | Straight to the questions |
+| They've sent a rough draft of their own | It tells you what has to be on the page: the names, the date, the buttons. It isn't how they want it to look, so still ask that |
 | They have a strict brand guide | That's their taste. Ask only about what it leaves open |
 | You have the note from an earlier piece of theirs | Show it, and ask what's different this time |
 | It's one small thing, like a single post | Pictures and two questions in one message |
@@ -115,6 +116,8 @@ Five lines, in their words where you can. If they skipped a question, answer it 
 > **How far:** 5 of 5. They'd send it to a friend
 
 Show it, say "I'm starting now. Shout if I've misread you," and start. **Don't wait for a yes.** From here you stop only for what needs their permission: signing in, paying, publishing, deleting.
+
+Send the first picture that shows the idea as soon as you have it, and carry on. When they answer, that's a round: `rounds.md`.
 
 ## Use it
 

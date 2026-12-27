@@ -1,6 +1,6 @@
 ---
 name: medium-first-design
-description: Use when designing or improving anything people look at - a website, landing page, portfolio, web app, dashboard, phone app, poster, flyer, menu, Instagram post, carousel, story, thumbnail, slide deck, email, sign or packaging - as code, as a picture or in Figma (mock-ups, prototypes, design systems). Also use when someone has an existing site, page, app or design and wants it enhanced, redesigned, restyled, modernised, polished or made to look better, says it looks generic, boring, dated, templated or AI-made, sends inspiration pictures or a mood board and wants something in that spirit, or wants something wild, crazy, unforgettable or award-level like the sites on Awwwards, even if they never say "design".
+description: Use when designing or improving anything people look at - a website, landing page, portfolio, web app, dashboard, phone app, poster, flyer, menu, Instagram post, carousel, story, thumbnail, slide deck, email, sign or packaging - as code, as a picture or in Figma (mock-ups, prototypes, design systems). Also use when someone has an existing site, page, app or design and wants it enhanced, redesigned, restyled, modernised, polished or made to look better, says it looks generic, boring, dated, templated or AI-made, comes back with notes on a version they've seen ("go back to the last one", "play around with the button"), sends inspiration pictures or a mood board and wants something in that spirit, wants pixel art, an animated opening, a scroll-driven scene or a page that plays like a game, or wants something wild, crazy, unforgettable or award-level like the sites on Awwwards, even if they never say "design".
 ---
 
 # Medium-first design
@@ -19,6 +19,7 @@ Every path below (`references/`, `scripts/`) is inside this skill's folder.
 
 - **Something already exists** (a site, a folder of code, a poster, a deck): this is an **enhance** job. Read `references/enhance.md` now and follow it. It uses the steps below and adds what must be protected.
 - **Nothing exists yet:** this is a **make** job. Follow the steps below.
+- **They've seen your version and answered** (a complaint, a "nice, but…", a picture to copy, a list of changes): this is a **round**. Read `references/rounds.md` now and follow it. Start again from step 1 only if they ask for a different idea.
 
 | Medium | Covers | Read |
 |---|---|---|
@@ -33,10 +34,12 @@ Every path below (`references/`, `scripts/`) is inside this skill's folder.
 
 Read the one file for your medium. Read `references/craft.md` at step 4. Leave the rest closed.
 
-**Two things change how you work, whatever the medium:**
+**Four things change how you work, whatever the medium:**
 
 - **They want it wild** ("crazy", "award-level", "like Awwwards", "nobody's seen this before"): read `references/wild.md` before step 2. Its prompt takes the place of steps 2 and 3, and it adds a jury to step 6.
 - **They want it in Figma** (a file, a prototype, a design system): read `references/figma.md` before step 4. Its checks take the place of `eye.py` in step 6.
+- **It's made of dots you can see** (pixel art, a game screen, an LED sign, cross-stitch): read `references/pixels.md` before step 4.
+- **It opens, zooms or plays** (an intro, a camera that follows the scroll, a place to walk round, a game): read `references/play.md` before step 5.
 
 **A page can hold two media.** A shop's home page is a website and its checkout is a product. Use each file for its own part.
 
@@ -102,11 +105,13 @@ You can't judge a design from its code. Take pictures and open them:
 ```bash
 python3 <skill folder>/scripts/eye.py look <page> --out <folder>
 python3 <skill folder>/scripts/eye.py measure <page> --medium website
+python3 <skill folder>/scripts/eye.py try <page> --out <folder>
 ```
 
 - `look` saves the first screen, the whole page in readable slices, and an overview with a blurred copy beside it. For posters, posts and slides add `--size 1080x1350` and mark each canvas with `data-canvas`; it also saves them at thumbnail size.
 - `measure` lists what's wrong (**FIX**), what to check by eye (**LOOK**) and which **default looks** are present. It counts; it can't judge. A headline running across its own drawing measures clean.
-- Add `--do "document.querySelector('#menu').click()"` to either one to reach a state behind a click, and `--dark` if the design has a dark mode.
+- `try` is for a page that moves, opens or can be played. It uses the page the way a visitor would, lists what stopped working, and saves the opening, ten stops on the way down, and seven window shapes. `references/play.md` says how to read them.
+- Add `--do "document.querySelector('#menu').click()"` to `look` or `measure` to reach a state behind a click, and `--dark` if the design has a dark mode.
 
 **Then use it.** If anything can be pressed, press it: every control, in the wrong order, and the whole thing once by keyboard alone, there and back. Bugs in the signature never show in a picture.
 
@@ -130,6 +135,8 @@ Keep it short, in this order:
 2. **The idea,** in one sentence, why it suits this medium, and which of their answers shaped it.
 3. **What to check:** facts, gaps you left, rights to pictures and fonts, anything you couldn't test.
 4. **Three next moves,** numbered, so they can answer "do 2".
+
+What they say next is a round: `references/rounds.md`. Keep what they liked, change what they named.
 
 ## One idea, several media
 
@@ -163,5 +170,8 @@ Colours, type and voice stay the same. Almost nothing else does.
 | Going wild by adding effects | One strange rule from the subject, obeyed, as in `wild.md` |
 | Saying it looks good without opening a picture | Step 6, every round |
 | A poster that's a web page, or a slide that's a document | "Signs it belongs somewhere else", in each medium's file |
+| Answering "it looks AI" with a new style | Take out the few things that give it away and keep the rest, as in `rounds.md` |
+| Fixing what they named and changing what they liked | Write down every wish first, and what's locked |
+| Judging something that moves from stills | `eye.py try`, then play it |
 | Removing defaults and stopping there | That gives you a tidy blank. The idea is what makes it good |
 | Enhancing by adding effects | Fix reading, spacing and order first, as in `enhance.md` |

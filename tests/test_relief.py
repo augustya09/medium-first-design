@@ -26,7 +26,7 @@ def shade(hour):
 class Light(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.browser = relief.Browser(gpu=True)
+        cls.browser = relief.Browser()
         cls.tab = relief.studio(cls.browser)
 
     @classmethod

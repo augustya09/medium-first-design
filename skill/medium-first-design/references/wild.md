@@ -44,6 +44,8 @@ Then write your first five ideas and cross them out. These are crossed out alrea
 - raw grey boxes, fake terminals, fake errors
 - a loading screen that counts to 100
 
+**If they ask for one of these by name, do it,** and let the subject do it. Letters that scramble are everyone's. A title in pipes, where each pipe turns until it joins the next, belongs to one page.
+
 ## 3. Collide: give a law a job
 
 A law is something the subject can't help doing. A job is something every page has to do. Take one from each table.
@@ -184,6 +186,8 @@ Read `figma.md`. For a built site, `craft.md` and the medium's file.
 ## 10. Make time part of it
 
 Storyboard first, one line for each screen of scrolling: what's in view, what moves, **what they learn from it moving**. If the last column is empty, hold still.
+
+If the page opens like a film, moves like a camera or can be played, `play.md` has the rest.
 
 One movement carries the piece. For the sundial it's one day, in ten seconds, with the shade swinging round the headline, because that's how the thing works. Decide what each moment looks like with motion turned off, too.
 

@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""eye.py: look at a design, measure it, and prove nothing was lost.
+"""eye.py: look at a design, measure it, use it, and prove nothing was lost.
 
   eye.py look PAGE... --out DIR [--widths 1440,390] [--size 1080x1350]
                       [--dark] [--still] [--no-images]
   eye.py measure PAGE --medium MEDIUM [--widths ...] [--size ...] [--dark] [--json]
+  eye.py try PAGE --out DIR
   eye.py keep save PAGE FILE.json
   eye.py keep check FILE.json PAGE [--allow "old text"]...
   eye.py compare BEFORE_DIR AFTER_DIR --out sheet.png
 
   Add --do "JAVASCRIPT" to look, measure or keep to reach a state behind a
   click first: --do "document.querySelector('#menu').click()"
+
+  try is for a page that moves, scrolls like a film, or can be played. It
+  watches the opening, stops ten times on the way down, presses Tab all the way
+  round, refreshes halfway, and opens it in seven window shapes, without 3D and
+  without scripts.
 
 PAGE is a file or a URL. MEDIUM is one of: website, product, phone, print,
 social, slides, email. Needs Python 3.8+ and Chrome, Chromium, Edge or Brave.
@@ -53,6 +59,12 @@ MEDIA = {
 SCREEN = ("website", "product", "phone")
 FIXED = ("print", "social", "slides")
 SETTLE_MS = 1200  # time for opening animations to finish
+
+# How `try` uses a page
+MOMENTS = (.2, .6, 1.2, 2.5, 5)  # seconds after it opens
+POINTS = 10  # places to stop on the way down
+PAUSE = .8  # seconds for a scene to catch up with the scroll
+WINDOWS = [(390, 844), (844, 390), (768, 1024), (1024, 768), (1440, 900), (1920, 1080), (2560, 1080)]
 
 
 class EyeError(Exception):
@@ -180,7 +192,7 @@ class _Server(http.server.ThreadingHTTPServer):
 
 
 class Browser:
-    def __init__(self, first=None, gpu=False):
+    def __init__(self, first=None):
         self.first = first  # script to run on each page before looking at it
         self.servers = {}
         self.events = collections.defaultdict(list)
@@ -191,25 +203,29 @@ class Browser:
                  "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                  "--disable-background-networking", "--force-color-profile=srgb",
                  "--remote-debugging-port=0", f"--user-data-dir={self.profile}"]
-        flags += ["--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] if gpu else ["--disable-gpu"]
         if sys.platform.startswith("linux") and os.geteuid() == 0:
             flags.append("--no-sandbox")  # Chrome won't start as root in a container otherwise
+        # A page drawn in 3D shows its fallback when 3D is off, so go without only if Chrome won't start with it.
+        door = (self._start([*flags, "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"])
+                or self._start([*flags, "--disable-gpu"]))
+        if not door:
+            self.close()
+            raise EyeError("Chrome didn't start.")
+        self.ws = _Socket(*door)
+
+    def _start(self, flags):
         self.proc = subprocess.Popen([find_chrome(), *flags, "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port_file = pathlib.Path(self.profile) / "DevToolsActivePort"
         for _ in range(300):
             lines = port_file.read_text().split("\n") if port_file.exists() else []
             if len(lines) >= 2 and lines[1]:
-                break
+                return int(lines[0]), lines[1]
             if self.proc.poll() is not None:
-                break
+                return None
             time.sleep(.1)
-        else:
-            lines = []
-        if len(lines) < 2:
-            self.close()
-            raise EyeError("Chrome didn't start.")
-        self.ws = _Socket(int(lines[0]), lines[1])
+        self.proc.kill()
+        return None
 
     def close(self):
         for server in self.servers.values():
@@ -265,13 +281,15 @@ class Browser:
         port = self.servers[folder].server_address[1]
         return f"http://127.0.0.1:{port}/{urllib.parse.quote(path.name)}"
 
-    def open(self, page, width, height, dark=False, still=False):
-        return Tab(self, self.url_for(page), width, height, dark, still)
+    def open(self, page, width, height, dark=False, still=False, **how):
+        return Tab(self, self.url_for(page), width, height, dark, still, **how)
 
 
 class Tab:
-    def __init__(self, browser, url, width, height, dark=False, still=False):
-        self.b, self.width, self.height = browser, width, height
+    def __init__(self, browser, url, width, height, dark=False, still=False,
+                 touch=False, early="", scripts=True, wait=True):
+        """early: a script to run before any of the page's own. wait: stay until it has settled."""
+        self.b, self.width, self.height, self.touch, self.scripts = browser, width, height, touch, scripts
         self.target = browser.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         self.session = browser.call("Target.attachToTarget",
                                     {"targetId": self.target, "flatten": True})["sessionId"]
@@ -283,11 +301,20 @@ class Tab:
         self.call("Emulation.setEmulatedMedia", {"features": [
             {"name": "prefers-color-scheme", "value": "dark" if dark else "light"},
             {"name": "prefers-reduced-motion", "value": "reduce" if still else "no-preference"}]})
+        if touch:
+            self.call("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        if early:
+            self.call("Page.addScriptToEvaluateOnNewDocument", {"source": early})
+        if not scripts:
+            self.call("Emulation.setScriptExecutionDisabled", {"value": True})
         if url:
             result = self.call("Page.navigate", {"url": url})
             if result.get("errorText"):
                 self.close()
                 raise EyeError(f"Can't open {url}: {result['errorText']}")
+            self.opened = time.time()
+            if not wait:
+                return
             self.settle()
             if browser.first:
                 try:
@@ -312,7 +339,7 @@ class Tab:
 
     def resize(self, width, height):
         self.call("Emulation.setDeviceMetricsOverride",
-                  {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": False})
+                  {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": self.touch})
 
     def js(self, expression):
         out = self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
@@ -328,6 +355,8 @@ class Tab:
         return self.js(f"(() => {{ {source}\n return {call}; }})()")
 
     def settle(self):
+        if not self.scripts:  # then nothing in the page can tell us when it's ready
+            return time.sleep(SETTLE_MS / 1000 + .3)
         self.js("""new Promise(done => {
           const ready = () => Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 6000))])
             .then(() => setTimeout(done, %d));
@@ -346,6 +375,33 @@ class Tab:
           scrollTo({top: end(), behavior: 'instant'}); await wait(500);
           scrollTo({top: 0, behavior: 'instant'}); await wait(500);
         })()""")
+
+    def at(self, seconds):
+        """A picture this long after the page opened."""
+        time.sleep(max(0, self.opened + seconds - time.time()))
+        return self.shot()
+
+    def scroll_to(self, y):
+        """Jump there, give the page time to catch up, and take a picture."""
+        self.js(f"scrollTo({{top: {y}, behavior: 'instant'}})")
+        time.sleep(PAUSE)
+        return self.shot()
+
+    def refresh(self):
+        self.js("window.eyeOld = true")
+        self.call("Page.reload")
+        for _ in range(100):
+            time.sleep(.1)
+            try:
+                if self.js("!window.eyeOld && document.readyState !== 'loading'"):
+                    break
+            except EyeError:  # asked while the old page was going away
+                pass
+        self.settle()
+
+    def press(self, key, code):
+        for kind in ("rawKeyDown", "keyUp"):
+            self.call("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code})
 
     def page_height(self):
         return min(30000, int(self.js(
@@ -720,9 +776,13 @@ def print_report(report):
     print(f"  surfaces {', '.join(f['surfaces'])}")
     print(f"  corners  {', '.join(f'{r}×{n}' for r, n in f['radii']) or 'square'}"
           f"   shadows {f['shadows']}   gaps {', '.join(f['gaps'])}")
+    return print_findings(report["findings"])
+
+
+def print_findings(findings):
     titles = {"fix": "FIX", "look": "LOOK (check by eye)", "default": "DEFAULT LOOKS (keep only what the subject asks for)"}
     for level, title in titles.items():
-        items = [x for x in report["findings"] if x["level"] == level]
+        items = [x for x in findings if x["level"] == level]
         if not items:
             continue
         print(f"\n{title}")
@@ -736,9 +796,187 @@ def print_report(report):
                 print(f"    {x['what']}" + (f"   {x['where']}{at}" if x["where"] else at))
             if len(group) > 5:
                 print(f"    … and {len(group) - 5} more (--json lists all)")
-    fixes = sum(x["level"] == "fix" for x in report["findings"])
+    fixes = sum(x["level"] == "fix" for x in findings)
     print(f"\n{'OK: nothing to fix' if not fixes else f'{fixes} to fix'}")
     return 1 if fixes else 0
+
+
+# ---------------------------------------------------------------- try
+
+ASKS_3D = """(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    if (/webgl|webgpu/.test(kind)) { window.eye3d = true; if (%s) return null; }
+    return real.call(this, kind, ...rest);
+  };
+})()"""
+WORDS = r"document.body.innerText.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length"
+
+
+def stamp(browser, png):
+    """A picture as small as a stamp, 120 by 75, so grain and tiny shifts don't count when two are compared."""
+    tab = Tab(browser, None, 300, 200)
+    try:
+        flat = tab.js("""(async () => {
+          const i = new Image(); i.src = %s; await i.decode();
+          const c = document.createElement('canvas'); c.width = 120; c.height = 75;
+          const p = c.getContext('2d', { willReadFrequently: true });
+          p.imageSmoothingQuality = 'high'; p.drawImage(i, 0, 0, 120, 75);
+          return [...p.getImageData(0, 0, 120, 75).data];
+        })()""" % json.dumps(data_uri(png)))
+    finally:
+        tab.close()
+    return [tuple(flat[i:i + 3]) for i in range(0, len(flat), 4)]
+
+
+def apart(a, b):
+    """Which spots of one picture aren't the same in the other."""
+    return [i for i, (x, y) in enumerate(zip(a, b)) if max(abs(p - q) for p, q in zip(x, y)) > 16]
+
+
+def differ(a, b):
+    return len(apart(a, b)) / len(a)
+
+
+def try_it(browser, page, out):
+    """Use a page the way visitors do and its designer never does."""
+    browser.url_for(page)  # fail before writing anything
+    out = pathlib.Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem, findings, seen, files = stem_for(page), [], set(), []
+
+    def add(level, rule, what, where="", width=None):
+        if (rule, what) not in seen:
+            seen.add((rule, what))
+            findings.append({"level": level, "rule": rule, "what": what, "where": where, "width": width})
+
+    def errors(tab, when):
+        _events(tab, lambda level, rule, what: add(level, rule, what, when))
+
+    def presses(tab, when, whole):
+        for name, top, other in tab.tool(f"covered({'true' if whole else 'false'})"):
+            if other:
+                add("look", "covered", f"“{other}” is on top of “{name}”, so a press there goes to the wrong one", when)
+            else:
+                add("fix", "covered", f"{top} is on top of “{name}”, so pressing it does nothing", when)
+
+    def sheet(name, pictures, style):
+        files.append(out / f"{stem}-{name}.png")
+        compose(browser, "<div style='display:flex;flex-wrap:wrap;gap:20px'>" + "".join(
+            f"<div><div style='margin-bottom:6px'>{label}</div><img src='{data_uri(png)}' style='{style}'></div>"
+            for label, png in pictures) + "</div>", 1540, files[-1])
+
+    with browser.open(page, 1440, 900, early=ASKS_3D % "false", wait=False) as tab:
+        opening = [(f"{s:g} s", tab.at(s)) for s in MOMENTS]
+        tab.settle()
+        errors(tab, "as it opens")
+        needs_3d, words = tab.js("!!window.eye3d"), tab.js(WORDS)
+        far, down = tab.js("document.documentElement.scrollHeight - innerHeight"), []
+        if far > 80:
+            for n in range(POINTS):
+                down.append((f"{n / (POINTS - 1):.0%} of the way down", tab.scroll_to(far * n / (POINTS - 1))))
+            if differ(stamp(browser, opening[-1][1]), stamp(browser, tab.scroll_to(0))) > .35:
+                add("look", "there-and-back", "the first screen looks different once you've been to the end and come back")
+            errors(tab, "on the way down")
+        presses(tab, "", True)
+        _round_by_tab(tab, add)
+        errors(tab, "by keyboard")
+        if far > 400:
+            tab.scroll_to(far / 2)
+            tab.refresh()
+            y = tab.js("Math.round(scrollY)")
+            if y > 40:
+                add("look", "refresh", f"refreshed halfway down, it opens {y}px down, past its opening. Right for reading. "
+                    "If scrolling tells a story, set history.scrollRestoration = 'manual'")
+            errors(tab, "after a refresh halfway down")
+
+    with browser.open(page, 1440, 900, still=True, wait=False) as tab:
+        opening.append((f"less motion, {MOMENTS[1]:g} s", tab.at(MOMENTS[1])))
+        tab.settle()
+        first = tab.shot()
+        time.sleep(PAUSE * 2)
+        opening.append(("less motion, later", tab.shot()))
+        moved = apart(stamp(browser, first), stamp(browser, opening[-1][1]))
+        if len(moved) > 90:  # a hundredth of the screen: a clock may tick
+            (x, y), _ = collections.Counter((i % 120 // 10, i // 120 // 10) for i in moved).most_common(1)[0]
+            add("fix", "moves-anyway", f"{len(moved) / 9000:.0%} of the screen keeps moving for someone who asked for less motion, "
+                f"most of it around {x * 120 + 60}, {min(y * 120 + 60, 870)}")
+        errors(tab, "with less motion")
+
+    if needs_3d:
+        with browser.open(page, 1440, 900, early=ASKS_3D % "true", wait=False) as tab:
+            opening.append(("without 3D", tab.at(MOMENTS[-1])))
+            tab.settle()
+            errors(tab, "without 3D")
+        left = stamp(browser, opening[-1][1])
+        ground = collections.Counter(left).most_common(1)[0][0]
+        if differ(left, [ground] * len(left)) < .01:
+            add("fix", "blank-without-3d", "nothing is left on the first screen when a computer can't draw 3D")
+
+    with browser.open(page, 1440, 900, scripts=False) as tab:
+        opening.append(("without scripts", tab.shot()))
+        left = tab.js(WORDS)
+        if words > 7 and left < words / 2:
+            add("look", "no-script", f"{left} of {words} words are there when the scripts don't load")
+
+    with browser.open(page, 390, 844, touch=True) as tab:
+        presses(tab, "on a phone", True)
+        errors(tab, "on a phone")
+
+    views = []
+    for width, height in WINDOWS:
+        with browser.open(page, width, height, still=True, touch=min(width, height) < 500) as tab:
+            views.append((f"{width} × {height}", tab.shot()))
+            wide = tab.js("document.documentElement.scrollWidth")
+            if wide > width + 1:
+                add("fix", "sideways-scroll", f"the page is {wide}px wide in a {width}×{height} window")
+            presses(tab, f"in a {width}×{height} window", False)
+            errors(tab, f"in a {width}×{height} window")
+
+    sheet("opening", opening, "width:480px")
+    if down:
+        sheet("scroll", down, "width:356px")
+    sheet("windows", views, "height:300px")
+    findings.sort(key=lambda f: (ORDER[f["level"]], f["rule"]))
+    return {"page": page, "findings": findings, "files": [str(f) for f in files]}
+
+
+def _round_by_tab(tab, add):
+    """Press Tab all the way round, and see what it reaches and whether anyone could follow it."""
+    tab.js("scrollTo({top: 0, behavior: 'instant'}); document.activeElement && document.activeElement.blur()")
+    things = tab.tool("remember()")
+    reached, same = set(), 0
+    for _ in range(min(240, len(things) + 40)):
+        tab.press("Tab", 9)
+        spot = tab.tool("focused()")
+        if spot and not spot["seen"]:  # it may still be sliding into view
+            time.sleep(.3)
+            spot = tab.tool("focused()")
+        if not spot:
+            break
+        same = same + 1 if spot["same"] else 0
+        if same == 10:  # a date field keeps the key for a few presses, and nothing keeps it for ten
+            add("fix", "keyboard-trap", f"Tab can't leave “{spot['name']}”", spot["where"])
+            return
+        if not spot["seen"]:
+            add("fix", "focus-out-of-sight", f"Tab lands on “{spot['name']}”, and nobody can see it", spot["where"])
+        reached.add(spot["n"])
+    links = {things[n]["href"] for n in reached if n >= 0 and things[n]["href"]}
+    for n, thing in enumerate(things):
+        if n not in reached and not thing["arrows"] and thing["href"] not in links:
+            add("fix", "mouse-only", f"“{thing['name']}” can be pressed, but Tab never gets to it", thing["where"])
+
+
+def print_tried(report):
+    print(report["page"])
+    code = print_findings(report["findings"])
+    print("\nNow look at these. The lists above can't see whether it's any good:")
+    says = {"opening": "it starts at once, and ends on a picture that says everything. With less motion, that picture is there from the start",
+            "scroll": "every stop on the way down is worth stopping at, and nothing jumps",
+            "windows": "the main thing to press is in sight in all seven, and nothing runs into anything"}
+    for file in report["files"]:
+        print(f"  {file}\n    {says[file.rsplit('-', 1)[1][:-4]]}")
+    return code
 
 
 # ---------------------------------------------------------------- keep
@@ -899,6 +1137,9 @@ def main(argv=None):
     p.add_argument("--size", type=_size)
     p.add_argument("--dark", action="store_true", help="as a visitor with dark mode on")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("try")
+    p.add_argument("page")
+    p.add_argument("--out", required=True)
     keep = sub.add_parser("keep").add_subparsers(dest="action", required=True)
     p = keep.add_parser("save")
     p.add_argument("page")
@@ -927,6 +1168,8 @@ def main(argv=None):
                     print(json.dumps(report, indent=1, ensure_ascii=False))
                     return 1 if any(f["level"] == "fix" for f in report["findings"]) else 0
                 return print_report(report)
+            if args.command == "try":
+                return print_tried(try_it(browser, args.page, args.out))
             if args.command == "compare":
                 compare(browser, args.before, args.after, args.out)
                 print(args.out)

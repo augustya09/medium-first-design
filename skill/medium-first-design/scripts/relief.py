@@ -105,7 +105,7 @@ def main(argv=None):
                 began = time.time()
                 for attempt in (1, 2):
                     if browser is None:
-                        browser = Browser(gpu=True)
+                        browser = Browser()
                         tab = studio(browser)
                     try:
                         shot = shoot(tab, source, opts, tell)
