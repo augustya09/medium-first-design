@@ -8,7 +8,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skill" / "medium-first-design"
 TEXTS = {p.relative_to(SKILL).as_posix(): p.read_text(encoding="utf-8") for p in SKILL.rglob("*.md")}
-PROGRAMS = "\n".join((SKILL / "scripts" / n).read_text(encoding="utf-8") for n in ("eye.py", "relief.py"))
+PROGRAMS = "\n".join((SKILL / "scripts" / n).read_text(encoding="utf-8") for n in ("eye.py", "relief.py", "poster.py"))
 
 
 class Skill(unittest.TestCase):

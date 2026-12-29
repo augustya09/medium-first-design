@@ -31,6 +31,15 @@ cp -R medium-first-design/skill/medium-first-design ~/.claude/skills/
 
 To update it later, run `git -C medium-first-design pull`, then the last line again.
 
+**Codex or Antigravity.** Both also look for skills in `~/.agents/skills` ([Codex](https://developers.openai.com/codex/skills), [Antigravity](https://antigravity.google/docs/skills)). Run the first line above, then:
+
+```bash
+mkdir -p ~/.agents/skills
+cp -R medium-first-design/skill/medium-first-design ~/.agents/skills/
+```
+
+**Any other AI chat, free ones included.** You can still make quick posters, with nothing to install. See "Three posters in a few minutes", further down.
+
 **claude.ai.** [Download the ZIP](https://github.com/augustya09/medium-first-design/raw/main/dist/medium-first-design.zip). In Settings, under Capabilities, turn on **Code execution and file creation**. Then open [Plugins](https://claude.ai/plugins), choose **Add**, then **Upload plugin**, and pick the ZIP. If your sidebar says Customize instead, [Claude's help page](https://support.claude.com/en/articles/12512180-use-skills-in-claude) has the steps.
 
 Claude checks its own work by taking pictures of it. For that it needs Python 3.8 or newer, and Chrome, Edge, Brave or Chromium. Nothing else gets installed. Without them the skill still works, but the results are weaker. For Figma files, connect Figma to Claude first.
@@ -45,13 +54,14 @@ Claude checks its own work by taking pictures of it. For that it needs Python 3.
 | "Make it in Figma, and make it wild" | builds a file with a phone version and a prototype you can click |
 | "It still looks AI" | finds the few things that give it away, and leaves the rest alone |
 | "Keep that one, but play around with the button" | makes three or four versions where only the button changes |
+| "Quick posters for our bread swap" | asks everything in one message, then draws three different ones in a few minutes |
 | "Just go" | skips the questions |
 
 It covers websites, apps and dashboards, phone screens, print, social posts, slides, email, and anything else people look at.
 
 ## It asks first, then gets on with it
 
-Before anything bigger than a tidy-up, Claude stops twice.
+For a quick poster it asks once. Before anything bigger, except a tidy-up, Claude stops twice.
 
 **First it asks for pictures.** Three to five of anything you love: a record sleeve, a shop front, a film still. One you can't stand helps too.
 
@@ -96,6 +106,16 @@ Then come five tests. They work on any design, with or without the skill:
 
 The page now opens on a string that has slipped out of tune, and you turn the lever until it's right. Every fact, link and form field is still there, and the skill's own checker says so. What went is filler, like "Our Simple Process".
 
+### Three posters in a few minutes
+
+Not everything deserves half an hour. Say "quick", answer one message, and three posters come back. Each has its own idea, its own way of being printed, and its own way of setting the words:
+
+![Three posters for a bread swap. A red duck squeezed between fat black letters on yellow. A glass jar with one huge staring eye, black and acid green. A striped snail on pale blue, with the title leaning against its shell](examples/quick/posters.webp)
+
+There's no template behind them. Claude writes only the idea and a few lines about it, like "The starter is alive, and it's looking at you". [A drawing tool](skill/medium-first-design/scripts/poster.js) then sculpts the picture, prints it, and bends every line of type round whatever shape it turns out to be. You get a story, a feed post or an A3 for print, and a page where you can change the words and colours yourself.
+
+**It works without Claude, too.** Download [the poster page](skill/medium-first-design/scripts/poster.html) and open it in a browser. It asks the same questions, writes a message for whichever AI chat you use, and draws the answer on your own computer.
+
 ### One idea in four media
 
 The poster shows the strings at actual size. The carousel sends you looking for the flat one. The slides show the wobble you'd hear. The email is a yearly reminder that you can just reply to.
@@ -126,7 +146,7 @@ That's a Figma file, with a phone version, a prototype and notes for the develop
 
 ![Ten square pictures under one low sun: sunflower seeds, an island in layers, sand on a singing plate, cracked mud, iron filings round a magnet, a branching river, sagging flags, a record, the moon through a month, and denim](examples/laws/sheet.jpg)
 
-The piano workshop and the night market are made up. The sundial page is an unofficial concept, and has no connection to the monument.
+The piano workshop, the bread swap and the night market are made up. The sundial page is an unofficial concept, and has no connection to the monument.
 
 ## What's inside
 
@@ -140,6 +160,7 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 |---|---|
 | [`SKILL.md`](skill/medium-first-design/SKILL.md) | The method: your taste, then seven steps from reading the medium to handing over |
 | [`references/taste.md`](skill/medium-first-design/references/taste.md) | The opening: what to ask for, how to read a picture, what makes a question worth asking |
+| [`references/quick.md`](skill/medium-first-design/references/quick.md) | Three posters in a few minutes: one message, three ideas, and how to write them down |
 | [`references/rounds.md`](skill/medium-first-design/references/rounds.md) | What to do when you come back with changes: how to read them, what gives AI work away, how to make versions |
 | [`references/enhance.md`](skill/medium-first-design/references/enhance.md) | Improving something people already use, and proving nothing was lost |
 | [`references/media/`](skill/medium-first-design/references/media) | One guide for each medium: how it's met, what only it can do, sizes, how to test it |
@@ -149,6 +170,8 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 | [`references/pixels.md`](skill/medium-first-design/references/pixels.md) | Pixel art and anything else made of dots: one grid, the fonts that fit it, crowds, letters from a kit |
 | [`references/play.md`](skill/medium-first-design/references/play.md) | Pages with an opening, a camera or a game in them, and how the show stays out of the way |
 | [`scripts/eye.py`](skill/medium-first-design/scripts/eye.py) | Takes pictures of a page, measures it, uses it like a visitor, compares before with after, and checks that nothing went missing |
+| [`scripts/poster.html`](skill/medium-first-design/scripts/poster.html) | The poster page. One file that asks, draws and saves, with any AI chat |
+| [`scripts/poster.py`](skill/medium-first-design/scripts/poster.py) and [`poster.js`](skill/medium-first-design/scripts/poster.js) | What draws the quick posters: seven ways to print a picture, and five ways to fit words round it |
 | [`scripts/dots.js`](skill/medium-first-design/scripts/dots.js) | Turns typed-in dots into clean shapes, for a page or for Figma |
 | [`scripts/laws.js`](skill/medium-first-design/scripts/laws.js) and [`draw.js`](skill/medium-first-design/scripts/draw.js) | Growth, sound, gravity, wind, weaving, the moon and more, as exact shapes |
 | [`scripts/relief.py`](skill/medium-first-design/scripts/relief.py) | Gives those shapes a height and photographs them under a real sun. It lit the title of this page |
@@ -162,7 +185,8 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 - The Figma and wild guides have made two pieces: the sundial, and a college festival's landing page. Claude made both in the session that wrote the guides.
 - The three newest guides, on rounds of changes, dot art and pages that move, come from that landing page. No fresh session has worked from them yet.
 - The guides for phone apps, signs and packaging haven't been used on a real job.
-- The skill hasn't been run on claude.ai.
+- The skill hasn't been run on claude.ai, in Codex or in Antigravity.
+- Quick posters have only been drawn from what Claude's larger models wrote. No free AI chat has been tried yet.
 
 If you try one of these, please [open an issue](https://github.com/augustya09/medium-first-design/issues/new) and say how it went.
 
@@ -186,7 +210,7 @@ These shaped the ideas. No text or code was copied.
 - [Clearleft](https://clearleft.com/posts/20-second-gut-tests) and [Brad Frost](https://bradfrost.com/blog/post/establishing-design-direction/) on the 20-second gut test: show people things, then talk about the best and the worst.
 - [Chan and others, 2011](https://edrl.engr.wisc.edu/wp-content/uploads/sites/142/2022/02/2011-jmd-distancecommonness.pdf): examples from far-off fields lead to more original ideas. That's why the skill asks for record sleeves and rooms, and not only websites.
 
-The title is set in Big Shoulders Display by Patric King, under the SIL Open Font License.
+The title is set in Big Shoulders Display by Patric King, under the SIL Open Font License. The quick posters start from the drawings in [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) by Google, under the same licence, and load their typefaces from Google Fonts.
 
 ## Licence
 

@@ -7,7 +7,9 @@ The pieces have no background of their own, so they sit on a light page or a dar
 import base64
 import json
 import pathlib
+import subprocess
 import sys
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 SITES = HERE.parent / "tests" / "sites"
@@ -54,6 +56,12 @@ def main():
         for name in ("before", "after"):
             png = take(browser, SITES / f"piano-{name}" / "index.html", "html", (1440, 900), height=900)[0]
             save(f"website/{name}.webp", [{"png": png, "x": 0, "y": 0, "w": 960, "h": 600}], 960, 600)
+
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, str(HERE.parent / "skill" / "medium-first-design" / "scripts" / "poster.py"), str(HERE / "quick" / "bread.json"),
+                            "--out", folder, "--sheet", "post", "--past", str(pathlib.Path(folder) / "past.json")], check=True, stdout=subprocess.DEVNULL)
+            save("quick/posters.webp", [{"png": base64.b64encode((pathlib.Path(folder) / f"{n + 1}-post.png").read_bytes()).decode(), "x": 540 * n, "y": 0, "w": 520, "h": 650}
+                                        for n in range(3)], 1600, 650, .8)
 
         for letter, png in zip("abc", take(browser, HERE / "taste" / "how-full.html", "svg", (1200, 344), scale=2)):
             save(f"taste/{letter}.webp", [{"png": png, "x": 0, "y": 0, "w": 640, "h": 400}], 640, 400)

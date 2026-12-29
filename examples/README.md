@@ -20,10 +20,16 @@ To check it the way Claude does:
 python3 ../skill/medium-first-design/scripts/eye.py try late/index.html --out late-pictures
 ```
 
-**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), the night market, and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
+**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), the three quick posters, the night market, and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
 
 ```bash
 python3 pictures.py
+```
+
+**`quick/`** is what Claude wrote for the three bread posters, and that's all it wrote. The bread swap is made up. To draw them:
+
+```bash
+python3 ../skill/medium-first-design/scripts/poster.py quick/bread.json --out bread --sheet story,post
 ```
 
 **`laws/`** draws the ten laws in `laws.js` and lights them with one sun:

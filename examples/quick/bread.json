@@ -1,0 +1,8 @@
+{
+  "facts": {"title": "Bread swap", "lines": ["Thu 19 Feb", "7 PM", "Mill Lane kitchen"], "link": "example.com/bread", "from": "Crumb club"},
+  "posters": [
+    {"idea": "The first guest is early, and it came for the crusts", "picture": "🦆", "draw": "pop", "words": "grip", "ground": "rays", "font": "Titan One", "inks": {"paper": "#ffd000", "dark": "#1b1205", "light": "#fffaf0", "spot": "#ff4b2b"}},
+    {"idea": "The starter is alive, and it's looking at you", "picture": {"emoji": "🫙", "with": "👁️", "where": "middle"}, "draw": "carved", "words": "behind", "ground": "echo", "font": "Dela Gothic One", "inks": {"paper": "#14101c", "dark": "#07050c", "light": "#fff3dc", "spot": "#9dff3d"}},
+    {"idea": "Good bread takes two days, and so does the snail", "picture": "🐌", "draw": "lines", "words": "beside", "ground": "plain", "font": "Archivo", "inks": {"paper": "#8fd3ff", "dark": "#0b1524", "light": "#ffffff", "spot": "#ff5a36"}}
+  ]
+}
