@@ -8,7 +8,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skill" / "medium-first-design"
 TEXTS = {p.relative_to(SKILL).as_posix(): p.read_text(encoding="utf-8") for p in SKILL.rglob("*.md")}
-PROGRAMS = "\n".join((SKILL / "scripts" / n).read_text(encoding="utf-8") for n in ("eye.py", "relief.py", "poster.py"))
+PROGRAMS = "\n".join((SKILL / "scripts" / n).read_text(encoding="utf-8") for n in ("eye.py", "relief.py", "poster.py", "piece.py"))
 
 
 class Skill(unittest.TestCase):
@@ -39,7 +39,7 @@ class Skill(unittest.TestCase):
 
     def test_every_command_it_mentions_is_real(self):
         used = {(name, c) for name, text in TEXTS.items() for c in re.findall(r"eye\.py ([a-z]+)\b", text)}
-        self.assertGreaterEqual({c for _, c in used}, {"look", "measure", "keep", "compare", "try"}, "nobody would know it's there")
+        self.assertGreaterEqual({c for _, c in used}, {"look", "measure", "keep", "compare", "try", "same", "boards"}, "nobody would know it's there")
         for name, command in sorted(used):
             self.assertIn(f'add_parser("{command}")', PROGRAMS, f"{name} uses eye.py {command}")
 
@@ -56,6 +56,16 @@ class Skill(unittest.TestCase):
         for name, text in TEXTS.items():
             for word in re.findall(r"\br\.([a-z]+)\(", "\n".join(re.findall(r"```js\n(.*?)```", text, re.S))):
                 self.assertRegex(relief, rf"(?m)^    {word}\(", f"{name} uses r.{word}()")
+
+    def test_the_printing_guide_lists_everything_a_piece_can_say(self):
+        code = (SKILL / "scripts" / "poster.js").read_text(encoding="utf-8")
+        body = re.search(r"const piece = async \(o = \{\}\) => \{(.*?)\n  \}\n", code, re.S)[1]
+        real = set(re.findall(r"\bo\.(\w+)", body)) - {"shrink"}  # that one is how the small sheet gets made
+        guide = TEXTS["references/printed.md"]
+        said = set(re.findall(r"`(\w+)`", guide)) | set(re.findall(r'"(\w+)":', guide))
+        self.assertGreater(len(real), 18)
+        self.assertEqual(real - said, set(), "nobody would know they're there")
+        self.assertEqual(set(re.findall(r"^\| `(\w+)`", guide, re.M)) - real, set(), "it promises something a piece can't do")
 
     def test_the_main_file_leads_to_every_guide(self):
         for path in TEXTS:
@@ -108,7 +118,7 @@ class Skill(unittest.TestCase):
         words = [re.escape(w) for w in mine.read_text(encoding="utf-8").split("\n") if w.strip()] if mine.exists() else []
         wanted = re.compile("|".join([always] + words), re.I)
         for path in [*SKILL.rglob("*"), *(ROOT / "examples").rglob("*"), *(ROOT / "tests").rglob("*.*js"), ROOT / "README.md"]:
-            if path.is_file() and path.suffix in (".md", ".py", ".js", ".mjs", ".html"):
+            if path.is_file() and path.suffix in (".md", ".py", ".js", ".mjs", ".html", ".json", ".svg"):
                 self.assertIsNone(wanted.search(path.read_text(encoding="utf-8")), path)
 
 

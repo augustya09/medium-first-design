@@ -28,10 +28,13 @@ Add a last column, where each one is now, and you have your hand-over.
 | "It looks AI", "generic", "make it look human" | A few things give it away. It usually isn't the style | Find them with the list below and take them out. Keep the style. **Don't answer with a new one** |
 | "I don't like this", about your last change | Go back | The version they name, exactly, with only the changes they list |
 | "Nice, but…" | Everything before the "but" is right | Change what comes after it, and nothing else |
+| "Too big", "too much", "overwhelming", "I don't want to scroll" | It doesn't fit their window, or their patience | Look at it in the window they'll see it in. Fewer pieces, fewer words, then smaller, until all of it can be seen at once. They said nothing against the look, so leave that alone |
+| "Much more striking, but keep the sizes" | Two wishes that pull apart | Lock the second one first, in numbers. Then make everything round it loud (`printed.md`), and prove that the locked part hasn't moved |
 | "This is the one, now fine-tune it" | The big choices are closed | Letters, gaps, edges, contrast. No new ideas unless they ask for one |
 | "Play around with the button" | Let me choose | Three or four finished versions. Only the button differs |
 | "A completely different idea" | The rule has to go, not just the colours | New rule, letters, colours and layout, with nothing carried over. Keep the first one: people go back to it |
 | A picture, and "like this" | Like this | Measure it: the angle, how thick, how many, where it sits. Get that right before you add anything of your own. If it's somebody else's work, `taste.md` says what can't come across |
+| Several links, and "like these" | What they have in common, not what's in them | Measure it: how many pieces, how big, how many words on each, what never repeats. Then do that with your own things |
 | Two pictures, and "put this in that" | The thing, and all that belongs to it | The people on it, its shadow and its decorations move too |
 | "You can do better than this" | You stopped too early, just there | Say in one line what's weak about it. Then several real attempts at that part, in place |
 | "What else can we improve?" | An honest answer | Measure first. Up to eight things, worst first, each with what you saw and where. They choose, then you start |
@@ -61,7 +64,7 @@ Fix the causes; don't fake a hand. No invented sketch marks, no names made messy
 - **One thing changes.** If the third one also has the nicer sky, you won't know what they chose.
 - **Build them from parts that mix.** The answer is usually "the sky from that one with this button". `figma.md` shows how.
 - **Give them one-word names,** because they'll say them back to you. Tell them your pick, and why, in a line.
-- **Keep every version, named.** They may want the one from two rounds ago.
+- **Keep every version, named.** They may want the one from two rounds ago. The newest has the plain file names, and older ones go in folders of their own.
 
 ## Their file talks too
 
@@ -78,6 +81,7 @@ As soon as a picture shows the idea, send it, say it isn't finished, and carry o
 ## Before you say it's done
 
 1. **Every wish, and where it is now.** If one isn't done, say which and why.
-2. **What you made up:** a name on a sign, a date, a link that goes nowhere. Stand-ins stay visible on the piece ("Date to be announced") until the real thing comes.
-3. **What nobody has tried:** which phones, which browsers, which printer.
-4. **One question at most,** and only if the answer is theirs to give. If they passed over a question last time, don't ask it again.
+2. **What was locked is still the same,** in numbers. `eye.py same before.png after.png --box 240,420,560,1160` compares two pictures: a box (left, top, width, height) for each part that had to stay, and it lists every other place that changed.
+3. **What you made up:** a name on a sign, a date, a link that goes nowhere. Stand-ins stay visible on the piece ("Date to be announced") until the real thing comes.
+4. **What nobody has tried:** which phones, which browsers, which printer.
+5. **One question at most,** and only if the answer is theirs to give. If they passed over a question last time, don't ask it again.

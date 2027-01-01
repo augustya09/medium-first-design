@@ -34,6 +34,7 @@ Every AI reaches first for 🚀 💡 🎨 ✨ 🔥 ⭐ 🎉 💻 🎯. Go past t
 - "picture": one emoji, "🦂". Or two joined, {"emoji": "🌵", "with": "🎈", "where": "tips", "count": 4}, where "where" is tips, middle, top, bottom, left or right. What's joined on is drawn small, so keep it simple. Or one to three huge letters or numbers, {"letters": "5K"}.
 - "draw", how it's printed:
   - "carved": black and white grain, like stone lit from one side. Bodies, hands, animals, teeth.
+  - "banknote": engraved in fine lines that bend over it, like the head on a banknote. Faces, statues, old things, anything pompous.
   - "chrome": polished metal. Lips, tools, instruments, letters.
   - "pop": comic-book ink with fat outlines. Food, clothes, jokes, everyday things.
   - "dots": rings of glowing dots, best on dark paper. Night, music, space.
@@ -85,7 +86,8 @@ The sheets are `story`, `post` and `a3`. It saves each poster as a PNG, `all.jpg
 |---|---|
 | Their photo | `"photo": "dog.jpg"` in the facts, and `"picture": {"photo": "mine"}` in a recipe. A plain background comes off by itself. Add `"shape": "❤️"` to cut it to any outline. Best as "pop", "lines" or "dots" |
 | Their logo | `"logo": "logo.png"` in the facts |
-| Something with no emoji | Type it in dots: `"picture": {"pixels": [".##.", "#oo#", "#**#", ".##."]}`, where `#` is dark, `o` light, `*` the second colour and `.` nothing. Draw it as "blocks" |
+| A drawing of your own | `"picture": "kettle.svg"`. Black lines, white inside, and any one colour in it becomes the second colour. Keep it to things with simple outlines |
+| Something with no emoji | A drawing, or type it in dots: `"picture": {"pixels": [".##.", "#oo#", "#**#", ".##."]}`, where `#` is dark, `o` light, `*` the second colour and `.` nothing. Draw it as "blocks" |
 | Where a long title breaks | `"title": ["PHOTO", "WALK"]` |
 | The other side, with "beside" | `"side": "left"` |
 

@@ -1,10 +1,11 @@
 /* poster.js: draws a whole poster from a short recipe, in any browser, with nothing to install.
 
-     const facts = { title: 'FIGMA WORKSHOP', lines: ['10 JAN', '6 PM', 'LTC 5101'], link: 'example.com/figma', from: 'DEPARTMENT OF VISUAL MEDIA' }
+     const facts = { title: 'BICYCLE NIGHT', lines: ['SAT 28 FEB', '8 PM', 'OLD MILL'], link: 'example.com/ride', from: 'WHEEL CLUB' }
      const recipe = { picture: '🐙', draw: 'carved', words: 'grip', ground: 'rays', font: 'Anybody', inks: { paper: '#ff4a1c', dark: '#120b0a', light: '#ffffff', spot: '#0d99ff' } }
      const { canvas, notes } = await poster.draw(recipe, facts, { sheet: 'story', k: 2 })
+     const { canvas, ground, box } = await poster.piece({ size: [2800, 1575], picture: '🐌', draw: 'carved', at: { x: .7, y: .5, wide: .5 }, inks: recipe.inks })     // one thing on its own, with nothing behind it
 
-   A picture is an emoji (Google's line drawings, which this blows up, inflates and lights), letters, dots typed as rows of text, or a photo.
+   A picture is an emoji (Google's line drawings, which this blows up, inflates and lights), a line drawing of your own, letters, dots typed as rows of text, or a photo.
    There are no layouts in here. Each way of setting the words looks at the outline of the picture first, tries it in many positions, and fits every line to the space that's left.
    Sizes are in units: every sheet is 1080 units wide. k is pixels per unit. */
 const poster = (() => {
@@ -20,7 +21,7 @@ const poster = (() => {
     post: { w: 1080, h: 1350, top: 72, bottom: 1278, side: 80, small: 30 },
     a3: { w: 1080, h: 1528, top: 58, bottom: 1470, side: 58, small: 24 }
   }
-  const DRAW = ['carved', 'chrome', 'dots', 'lines', 'blocks', 'pop', 'words'], WORDS = ['beside', 'grip', 'behind', 'inside', 'burst'], GROUND = ['plain', 'rays', 'echo', 'fade', 'stripes', 'sun', 'giant']
+  const DRAW = ['carved', 'banknote', 'chrome', 'dots', 'lines', 'blocks', 'pop', 'words'], WORDS = ['beside', 'grip', 'behind', 'inside', 'burst'], GROUND = ['plain', 'rays', 'echo', 'fade', 'stripes', 'sun', 'giant']
 
   // ---------------------------------------------------------------- colour
   const hex = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255] }
@@ -59,6 +60,11 @@ const poster = (() => {
       from = o
     }
     return from
+  }
+  const closed = (on, w, h, r) => {         // gaps too narrow to be anything but a crack, filled in. A real space stays open, and nothing grows outwards
+    const q = Math.ceil(r) + 2, W = w + 2 * q, H = h + 2 * q, a = new Uint8Array(W * H), out = Float32Array.from(on); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x] > .5) a[(y + q) * W + x + q] = 1
+    const back = distance(distance(a, W, H).map(v => v > r ? 1 : 0), W, H); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (back[(y + q) * W + x + q] > r) out[y * w + x] = 1
+    return out
   }
   const smooth1 = (a, r) => a.map((_, i) => { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const j = i + d; if (j >= 0 && j < a.length) { s += a[j]; n++ } } return s / n })
   const sampler = (a, w, h, f) => (x, y) => {   // the value between cells. f is cells per unit
@@ -184,9 +190,13 @@ const poster = (() => {
   const asked = new Map(), sheets = [], net = { wait: 9000, missed: 0 }          // nobody waits longer than this for one file
   const soon = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(null), net.wait) })]).finally(() => clearTimeout(t)) }
   const fetched = url => soon(fetch(url).then(r => r.ok ? r.text() : '')).catch(e => e && '')         // css, or '' if it was refused, or null if nothing came
-  const styled = css => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); sheets.push(s) }
+  const styled = css => {
+    const s = document.createElement('style'); s.textContent = css; document.head.append(s); sheets.push(s)
+    for (const m of css.matchAll(/@font-face\s*{[^}]*['"]Noto Emoji['"][^}]*}/g)) { const of = m[0].match(/unicode-range:([^;}]+)/); if (!of) google.push([0, 0x10ffff]); else for (const t of of[1].split(',')) { const [a, b] = t.trim().replace(/^U\+/i, '').split('-').map(v => parseInt(v, 16)); google.push([a, b || a]) } }
+  }
+  const google = [], borrowed = text => [...text].some(ch => { const n = ch.codePointAt(0); return n !== 0xfe0f && n !== 0x200d && !google.some(([a, b]) => n >= a && n <= b) })      // an emoji Google hasn't drawn. The computer's own would be used instead, and those belong to whoever made the computer
   const inked = (font, text) => soon(document.fonts.load(font, text)).catch(() => { net.missed++ })
-  const forget = () => { sheets.splice(0).forEach(s => s.remove()); asked.clear(); sized.clear(); plain = null; net.missed = 0 }           // so the next try starts from nothing, and not from half a typeface
+  const forget = () => { sheets.splice(0).forEach(s => s.remove()); google.length = 0; asked.clear(); sized.clear(); plain = null; net.missed = 0 }           // so the next try starts from nothing, and not from half a typeface
   const face = async (name, text) => {      // the first version of a typeface that Google Fonts has, or null
     if (net.missed) return null
     if (!asked.has(name)) asked.set(name, (async () => {
@@ -257,6 +267,17 @@ const poster = (() => {
   const load = src => new Promise((yes, no) => { const i = new Image(); i.onload = () => yes(i); i.onerror = () => no(new Error('That picture won\'t open')); i.src = src })
   const alphaOf = (g, out) => { const c = canvas(N, N), p = pen(c), im = p.createImageData(N, N); for (let i = 0; i < out.length; i++) if (!out[i]) im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = im.data[i * 4 + 3] = 255; p.putImageData(im, 0, 0); return c }
   const EMOJI = (weight = 300) => weight + ' $px "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+  const HANDS = /[\u261d\u270a-\u270d\u{1f446}-\u{1f450}\u{1f4aa}\u{1f58e}-\u{1f590}\u{1f595}\u{1f596}\u{1f64c}\u{1f64f}\u{1f90c}-\u{1f91f}\u{1f932}\u{1f933}\u{1f9b5}\u{1f9b6}\u{1faf0}-\u{1faf8}]/u      // two fingers in another colour look like a mistake
+  const lined = async (src, thick) => {     // somebody's own line drawing: black is line, white is the thing itself, and any colour is the second colour
+    const img = await load(/^\s*</.test(src) ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src) : src), c = canvas(N, N), g = pen(c), z = (N - 40) / Math.max(img.width, img.height), w = img.width * z, h = img.height * z; g.imageSmoothingQuality = 'high'; g.drawImage(img, (N - w) / 2, (N - h) / 2, w, h)
+    const d = g.getImageData(0, 0, N, N).data, on = new Uint8Array(N * N), out = new Uint8Array(N * N), tint = new Uint8Array(N * N); let size = 0, bare = 0, dyed = 0
+    for (let i = 0; i < on.length; i++) { const a = d[i * 4 + 3] > 127, hi = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), lo = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); out[i] = a ? 0 : 1; if (!a) continue; size++; if (hi < 96) { on[i] = 1; bare++ } else if (hi - lo > 60) { tint[i] = 1; dyed++ } }
+    if (!size) throw new Error('There\'s nothing in that drawing')
+    const x0 = Math.ceil((N - w) / 2) + 2, y0 = Math.ceil((N - h) / 2) + 2, sheet = [[x0, y0], [N - x0, y0], [x0, N - y0], [N - x0, N - y0]].every(([x, y]) => !out[y * N + x] && !on[y * N + x]), deep = distance(on.map(v => 1 - v), N, N), ridge = []       // how thick its lines are, so that they aren't taken for parts of it
+    for (let y = 2; y < N - 2; y += 2) for (let x = 2; x < N - 2; x++) { const i = y * N + x; if (deep[i] > 1.5 && deep[i] >= deep[i - 1] && deep[i] >= deep[i + 1] && deep[i] >= deep[i - N] && deep[i] >= deep[i + N]) ridge.push(deep[i]) } ridge.sort((a, b) => a - b)
+    const q = { on, tone: null, thick: thick || clamp((ridge[ridge.length * .8 | 0] || 0) * 1.35 / N, .0135, .05) }; if (sheet || size < bare * 1.3 && bare < N * N * .3) body(q); else Object.assign(q, { out, size })       // drawn on a white sheet, or only lines: what's inside them is the thing
+    return { x: 0, y: 0, s: 1, turn: 0, alpha: alphaOf(null, q.out), lines: q.on, make: (finish, turn, flip) => { const c = sculpt(q, finish, turn, flip, false); if (dyed) { const p = pen(c), im = p.getImageData(0, 0, N, N); for (let i = 0; i < tint.length; i++) if (tint[i] && im.data[i * 4 + 3]) im.data[i * 4 + 2] = 255; p.putImageData(im, 0, 0) } return c } }
+  }
   const picture = async (p, f, weight, whole) => {         // each piece knows its outline at once. The light is worked out later, when it's known which way up it stands
     const one = async (q, where = { x: 0, y: 0, s: 1, turn: 0 }) => {
       if (q.photo) {
@@ -268,10 +289,11 @@ const poster = (() => {
         const p = pen(c)
         if (!asItIs) { p.globalCompositeOperation = 'destination-in'; if (shape === 'disc' || shape === 'circle') { p.beginPath(); p.arc(N / 2, N / 2, c.short / 2 - 6, 0, 7); p.fill() } else { await inked('300 40px "Noto Emoji"', shape); p.drawImage(alphaOf(null, body(glyph(shape.replace(/\uFE0F/g, ''), EMOJI())).out), 0, 0) } p.globalCompositeOperation = 'source-over' }
         return { ...where, alpha: c, make: () => c, photo: true, floor: asItIs ? c.floor : null } }
+      if (q.drawing) return { ...await lined(q.drawing, q.thick), ...where }
       if (q.pixels) { const c = typed(q.pixels); return { ...where, alpha: c, make: () => c, cells: c.cells } }
       const text = q.letters || String(q.emoji).replace(/\uFE0F/g, ''); if (!q.letters) await inked(`${weight} 40px "Noto Emoji"`, text)
       const g = Object.assign(glyph(text, q.letters ? `${f.weight} $px "${f.name}", Impact, sans-serif` : EMOJI(weight)), { thick: weight > 600 ? .033 : weight > 400 ? .022 : .0135 }), a = alphaOf(g, body(g).out)
-      return { ...where, alpha: a, lines: g.on, make: (finish, turn, flip, paint) => sculpt(g, finish, turn, flip, paint) }
+      return { ...where, alpha: a, lines: g.on, make: (finish, turn, flip, paint) => sculpt(g, finish, turn, flip, paint && !HANDS.test(text)) }
     }
     const main = await one(p), list = [main], w = p.with && (typeof p.with === 'string' ? { emoji: p.with } : p.with)
     if (w) {
@@ -283,6 +305,15 @@ const poster = (() => {
   }
   const place = (g, list, pose, f, which) => { // draw every piece, with f pixels to a unit
     for (const q of list) { g.save(); g.translate(pose.x * f, pose.y * f); g.rotate(pose.turn * RAD); g.scale(pose.s * f * (pose.flip ? -1 : 1), pose.s * f); g.translate(q.x, q.y); g.rotate(q.turn * RAD); g.scale(q.s / N, q.s / N); g.imageSmoothingQuality = 'high'; g.drawImage(which(q), -N / 2, -N / 2); g.restore() }
+  }
+
+  const lit = (list, pose, w, h, K, draw, paint, loose) => {        // all of it, lit for the way it stands
+    const FC = canvas(w, h), fp = pen(FC), made = new Map(list.map(q => [q, q.make(draw === 'chrome' ? 'chrome' : 'carved', pose.turn + q.turn, pose.flip, paint)]))
+    list.forEach((q, i) => {                // what's joined on gets a dark edge where it crosses the rest, or the two run together
+      if (i && !loose) { const dim = canvas(N, N), p = pen(dim), gap = (draw === 'blocks' ? 15 : 9) * K; p.drawImage(q.alpha, 0, 0); p.globalCompositeOperation = 'source-in'; p.fillStyle = '#000'; p.fillRect(0, 0, N, N); fp.globalCompositeOperation = 'source-atop'; for (let a = 0; a < 12; a++) { fp.save(); fp.translate(gap * Math.cos(a * 30 * RAD), gap * Math.sin(a * 30 * RAD)); place(fp, [q], pose, K, () => dim); fp.restore() } fp.globalCompositeOperation = 'source-over' }
+      place(fp, [q], pose, K, () => made.get(q))
+    })
+    return { FC, fp, made }
   }
 
   // ---------------------------------------------------------------- trying it in many positions, on a small copy of the sheet
@@ -376,6 +407,7 @@ const poster = (() => {
   // ---------------------------------------------------------------- printing. x carries the sheet: K, W, H, w, h (pixels), F (the picture's pixels), T (its outline), and the inks as numbers
   let speck = null
   const grain = (x, y) => { if (!speck) { const r = dice(7); speck = new Float32Array(1 << 18).map(() => (r() + r() + r()) / 3 - .5) } return speck[(y & 511) << 9 | (x & 511)] }
+  const fleck = (x, y) => { grain(0, 0); x = x * .92 + 1e4; y = y * .92 + 1e4; const i = x | 0, j = y | 0, u = x - i, v = y - j, a = (p, q) => speck[(q & 511) << 9 | (p & 511)]; return 1.32 * ((a(i, j) * (1 - u) + a(i + 1, j) * u) * (1 - v) + (a(i, j + 1) * (1 - u) + a(i + 1, j + 1) * u) * v) }        // the same grain, with values between its points: at print size it would be little squares
   const screen = (pitch, deg, K) => { const a = 2 * Math.PI / (pitch * K), c = Math.cos(deg * RAD) * a, s = Math.sin(deg * RAD) * a; return (x, y) => .5 - .25 * (Math.cos(x * c + y * s) + Math.cos(y * c - x * s)) }     // how much ink a spot needs before it prints: round dots that swell and join
   const halftone = (g, x, amount, ink, pitch = 9.5, deg = 45) => {
     const im = g.getImageData(0, 0, x.w, x.h), d = im.data, f = screen(pitch, deg, x.K)
@@ -387,35 +419,59 @@ const poster = (() => {
     for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { const p = u - ox, q = y - oy; if (p >= 0 && q >= 0 && p < w && q < h && m[q * w + p]) a[y * w + u] = much }
     return sampler(blur(a, w, h, r / C), w, h, 1 / C)
   }
-  const push = (g, x, on, vp, back, inks) => {          // the sides of a shape that sticks out of one far point. `on` has a value for every unit of the sheet; back is how far away the far end is
-    const { W, H, K, w, h } = x, D = distance(on.map(v => v > .5 ? 1 : 0), W, H), im = g.getImageData(0, 0, w, h), d = im.data, f = screen(8.6, 45, K), at = sampler(blur(Float32Array.from(on), W, H, 2), W, H, 1), far = sampler(D, W, H, 1), dark = x.dark
-    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-      const X = (px + .5) / K, Y = (py + .5) / K, rx = X - vp[0], ry = Y - vp[1], R = Math.hypot(rx, ry) || 1, most = R * (1 / back - 1); let t = far(X, Y); if (t > most) continue
-      const ux = rx / R, uy = ry / R; let hit = t < .5
-      while (!hit && t < most) { const a = X + ux * t, b = Y + uy * t; if (a < 0 || b < 0 || a >= W || b >= H) break; const q = far(a, b); if (q < .55) hit = true; else t += Math.max(.5, q * .97) }
-      if (!hit) continue
-      const a = X + ux * t, b = Y + uy * t, nx = at(a + 3, b) - at(a - 3, b), ny = at(a, b + 3) - at(a, b - 3), c = Math.abs(ny) > Math.abs(nx) ? inks[0] : inks[1], shade = .05 + .8 * t / most, i = (py * w + px) * 4, k = soft(-.05, .05, shade - f(px, py) * .94 - .02)
-      for (let q = 0; q < 3; q++) d[i + q] = mix(c[q], dark[q], k)
+  const push = (g, x, raw, vp, back, inks, close = 9, line = 0) => {     // the sides of a shape that sticks out of one far point, with a dark line round it all if you want one. `raw` has a value for every pixel; back is how far away the far end is
+    const { K, w, h } = x, on = closed(raw, w, h, close * K), D = distance(on.map(v => v > .5 ? 1 : 0), w, h), vx = vp[0] * K, vy = vp[1] * K, e = 3.6 * K, far1 = 2 * close * K + 2 | 0, gap = new Uint8Array(w * h)
+    const run = (i, step, most) => { let n = 1; for (const s of [step, -step]) for (let j = i + s, k = 0; k < most && j >= 0 && j < raw.length && raw[j] <= .5; j += s, k++) n++; return n }        // in a gap that was filled in, you'd see the walls on its two long sides
+    for (let i = 0; i < gap.length; i++) if (on[i] > .5 && raw[i] <= .5) gap[i] = run(i, 1, far1) <= run(i, w, far1) ? 2 : 1
+    const cast = (near, back, inks, gap) => {
+      const im = g.getImageData(0, 0, w, h), d = im.data, f = screen(8.6, 45, K), at = sampler(blur(near, w, h, 3 * K), w, h, 1), far = sampler(near === on ? D : distance(near, w, h), w, h, 1), dark = x.dark, side = new Uint8Array(w * h), deep = new Float32Array(w * h), reach = Math.ceil(close * K)
+      const ink = (i, px, py) => { const c = inks[side[i] - 1], k = soft(-.05, .05, deep[i] - f(px, py) * .94 - .02); for (let q = 0; q < 3; q++) d[i * 4 + q] = mix(c[q], dark[q], k); d[i * 4 + 3] = 255 }
+      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+        const X = px + .5, Y = py + .5, rx = X - vx, ry = Y - vy, R = Math.hypot(rx, ry) || 1, most = R * (1 / back - 1); let t = far(X, Y); if (t > most) continue
+        const ux = rx / R, uy = ry / R; let hit = t < .5
+        while (!hit && t < most) { const a = X + ux * t, b = Y + uy * t; if (a < 0 || b < 0 || a >= w || b >= h) break; const q = far(a, b); if (q < .55) hit = true; else t += Math.max(.5, q * .97) }
+        if (!hit) continue
+        const a = X + ux * t, b = Y + uy * t, j = clamp(b | 0, 0, h - 1) * w + clamp(a | 0, 0, w - 1), i = py * w + px
+        side[i] = gap && gap[j] ? gap[j] : Math.abs(at(a, b + e) - at(a, b - e)) > Math.abs(at(a + e, b) - at(a - e, b)) ? 1 : 2; deep[i] = .05 + .8 * t / most; ink(i, px, py)
+      }
+      const all = Float32Array.from(side, v => v ? 1 : 0), full = closed(all, w, h, close * K / 2)      // the crack that's left between one letter's side and the next letter: the side carries on across it
+      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+        const i = py * w + px; if (all[i] || full[i] <= .5) continue; let from = -1
+        for (const wall of [1, 0]) { for (let n = 1; n <= reach && from < 0; n++) for (const [u, v] of [[-n, 0], [n, 0], [0, -n], [0, n]]) { const a = px + u, b = py + v, j = b * w + a; if (a >= 0 && b >= 0 && a < w && b < h && all[j] && !(wall && near[j] > .5)) { from = j; break } } if (from >= 0) break }
+        if (from >= 0) { side[i] = side[from]; deep[i] = deep[from]; ink(i, px, py) }
+      }
+      g.putImageData(im, 0, 0)
     }
-    g.putImageData(im, 0, 0)
+    if (line) cast(D.map(v => v <= line * K ? 1 : 0), back * .992, [x.dark, x.dark])
+    cast(on, back, inks, gap)
   }
   const PRINT = {
     carved(g, x) {
       const im = g.getImageData(0, 0, x.w, x.h), d = im.data, F = x.F, K = x.K, { dark, lite, spot } = x
       for (let y = 0; y < x.h; y++) for (let u = 0; u < x.w; u++) {
         const i = (y * x.w + u) * 4; if (F[i + 3] < 60) continue
-        const a = soft(.3, .7, F[i + 3] / 255), L = F[i] / 255, n = grain(u / K | 0, y / K | 0) * 1.1, lit = soft(.32, .68, L + n), two = F[i + 2] > 127, mid = two ? soft(.3, .7, L * 1.5 + .14 + n) : 0, hot = two ? soft(.32, .68, L * 1.3 - .44 + n) : 0
+        const a = soft(.3, .7, F[i + 3] / 255), L = F[i] / 255, n = (K > 1 ? fleck((u + .5) / K, (y + .5) / K) : grain(u, y)) * 1.1, lit = soft(.32, .68, L + n), two = F[i + 2] > 127, mid = two ? soft(.3, .7, L * 1.5 + .14 + n) : 0, hot = two ? soft(.32, .68, L * 1.3 - .44 + n) : 0
         for (let k = 0; k < 3; k++) { const v = two ? mix(mix(dark[k], spot[k], mid), lite[k], hot) : mix(dark[k], lite[k], lit); d[i + k] += (v - d[i + k]) * a }
+      }
+      g.putImageData(im, 0, 0)
+    },
+    banknote(g, x) {                        // engraved, like the head on a banknote: lines that bend over the form and swell where it's darker
+      const { W, H, K, w, h, F, F1, dark } = x, im = g.getImageData(0, 0, w, h), d = im.data, p = 8.5, tall = 60, a = clamp(x.angle, -28, 28) * RAD, c = Math.cos(a), s = Math.sin(a), of = (k, r) => sampler(blur(Float32Array.from({ length: W * H }, (_, i) => F1[i * 4 + k] / 255), W, H, r), W, H, 1), high = of(1, 3), lit = of(0, 1.2)
+      for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) {
+        const i = (y * w + u) * 4; if (F[i + 3] < 60) continue
+        const X = (u + .5) / K, Y = (y + .5) / K, z = (X, Y) => (Y * c - X * s + high(X, Y) * tall) / p, q = z(X, Y), soften = Math.min(.5, Math.hypot(z(X + 1, Y) - q, z(X, Y + 1) - q) / K * 1.1), off = Math.abs(q - Math.floor(q) - .5) * 2, t = clamp(1.02 - lit(X, Y) * 1.12), on = Math.max(t < .06 ? 0 : t > .9 ? 1 : soft(-soften, soften, t - off), soft(30, 14, F[i])), body = F[i + 2] > 127 ? x.spot : x.lite, e = soft(.3, .7, F[i + 3] / 255)
+        for (let k = 0; k < 3; k++) d[i + k] += (mix(body[k], dark[k], on) - d[i + k]) * e
       }
       g.putImageData(im, 0, 0)
     },
     dots(g, x) {                            // rings of dots round the middle of the picture. On dark paper they're light, on pale paper they're ink, and in between they glow out of a dark shape
       const p = 11.4, { at, focus, W, H, K, night } = x, glow = night || light(x.paper) < .72, [fx, fy] = focus, reach = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([a, b]) => Math.hypot(a - fx, b - fy))), near = sampler(distance(x.T.m, x.T.w, x.T.h), x.T.w, x.T.h, 1 / C), quiet = css(blend(x.paper, night ? x.spot : x.dark, night ? .62 : .5)), lite = css(glow ? x.lite : x.dark), spot = css(glow ? x.spot : blend(x.spot, x.dark, .25))
-      if (glow && !night) { const im = g.getImageData(0, 0, x.w, x.h), d = im.data; for (let i = 0; i < d.length; i += 4) { const a = soft(.3, .7, x.F[i + 3] / 255); if (a) for (let e = 0; e < 3; e++) d[i + e] += (x.dark[e] - d[i + e]) * a } g.putImageData(im, 0, 0) }
+      if (glow && !night && x.part !== 'out') { const im = g.getImageData(0, 0, x.w, x.h), d = im.data; for (let i = 0; i < d.length; i += 4) { const a = soft(.3, .7, x.F[i + 3] / 255); if (a) for (let e = 0; e < 3; e++) d[i + e] += (x.dark[e] - d[i + e]) * a } g.putImageData(im, 0, 0) }
       for (let k = 1, r = p * .5; r < reach + p; r += p, k++) { const n = Math.max(1, Math.round(2 * Math.PI * r / p)); for (let j = 0; j < n; j++) {
         const a = (j + (k % 2) * .5) / n * 2 * Math.PI, X = fx + r * Math.cos(a), Y = fy + r * Math.sin(a); if (X < -p || Y < -p || X > W + p || Y > H + p) continue
         const on = at(X, Y); let v, c
-        if (on.a > .5) { v = glow ? .05 + .98 * on.l : .10 + .95 * (1 - on.l); c = on.s > .5 ? spot : lite } else { if (x.keep(X, Y) < p * 1.05) continue; const e = near(X, Y) * C; v = .035 + .16 * Math.exp(-e / 95) + .05 * (.5 + .5 * Math.cos(e / 34)); if (e < 9) v = 0; c = quiet }
+        if (x.part && (x.part === 'in') !== on.a > .5 || (x.part || on.a <= .5) && x.keep(X, Y) < p * 1.05) continue      // in a piece the words can lie on the thing itself
+        if (on.a > .5) { v = glow ? .05 + .98 * on.l : .10 + .95 * (1 - on.l); if (x.least) v = on.l < .05 ? .16 : x.least + (1 - x.least) * clamp((v - .25) / .8); c = on.s > .5 ? spot : lite } else { const e = near(X, Y) * C; v = .035 + .16 * Math.exp(-e / 95) + .05 * (.5 + .5 * Math.cos(e / 34)); if (e < 9) v = 0; c = quiet }
         const z = p * .56 * Math.sqrt(clamp(v)); if (z < .5) continue; g.fillStyle = c; g.beginPath(); g.arc(X * K, Y * K, z * K, 0, 7); g.fill()
       } }
     },
@@ -425,7 +481,7 @@ const poster = (() => {
       for (let y = 0; y < H; y++) for (let u = 0; u < W; u++) { const i = y * W + u, j = i * 4, on = x.F1[j + 3] > 127; field[i] = (y * c - u * s + high[i] * tall) / p; const l = x.F1[j] / 255; T[i] = on ? (night ? .10 + .86 * l : .14 + .84 * (1 - l)) : .13; S[i] = on ? x.F1[j + 2] > 127 ? 2 : 1 : 0 }
       const v = sampler(field, W, H, 1), t = sampler(T, W, H, 1), inks = [blend(x.paper, night ? x.spot : x.dark, .55), night ? x.lite : x.dark, night ? x.spot : blend(x.spot, x.dark, .2)]
       for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) {
-        const X = (u + .5) / K, Y = (y + .5) / K, k = S[Math.min(H - 1, Y | 0) * W + Math.min(W - 1, X | 0)]; if (!k && x.keep(X, Y) < 15) continue
+        const X = (u + .5) / K, Y = (y + .5) / K, k = S[Math.min(H - 1, Y | 0) * W + Math.min(W - 1, X | 0)]; if ((!k || x.part) && x.keep(X, Y) < 15 || x.part && (x.part === 'in') !== k > 0) continue
         const q = v(X, Y), gx = v(X + 1, Y) - q, gy = v(X, Y + 1) - q, soften = Math.min(.5, Math.hypot(gx, gy) / K * 1.1), off = Math.abs(q - Math.floor(q) - .5) * 2, on = soft(-soften, soften, t(X, Y) - off); if (on <= 0) continue
         const i = (y * w + u) * 4; for (let e = 0; e < 3; e++) d[i + e] += (inks[k][e] - d[i + e]) * on
       }
@@ -439,8 +495,8 @@ const poster = (() => {
       }
       const k = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows ? kind[j * cols + i] : 0
       if (!x.typed) { const edge = []; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j) && !(k(i - 1, j) && k(i + 1, j) && k(i, j - 1) && k(i, j + 1))) edge.push(j * cols + i); edge.forEach(i => kind[i] = 1) }
-      const on = new Float32Array(W * H); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j)) for (let y = Math.max(0, Math.round(y0 + j * c)); y < Math.min(H, Math.round(y0 + (j + 1) * c)); y++) on.fill(1, y * W + clamp(Math.round(x0 + i * c), 0, W), y * W + clamp(Math.round(x0 + (i + 1) * c), 0, W))
-      push(g, x, on, x.vp, .72, x.sides)
+      const { w, h } = x, on = new Float32Array(w * h), px = v => Math.round(v * K); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j)) for (let y = Math.max(0, px(y0 + j * c)); y < Math.min(h, px(y0 + (j + 1) * c)); y++) on.fill(1, y * w + clamp(px(x0 + i * c), 0, w), y * w + clamp(px(x0 + (i + 1) * c), 0, w))
+      push(g, x, on, x.vp, .72, x.sides, Math.min(9, c * .4))
       const inks = [null, css(x.dark), css(x.lite), css(blend(x.lite, x.spot, .24)), css(x.spot)]
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j)) { g.fillStyle = inks[k(i, j)]; g.fillRect((x0 + i * c) * K - .3, (y0 + j * c) * K - .3, c * K + .6, c * K + .6) }
     },
@@ -472,6 +528,7 @@ const poster = (() => {
     }
   }
   PRINT.chrome = PRINT.carved
+  const WEIGHT = { pop: 600, blocks: 500, banknote: 400 }       // how heavy an emoji's lines are drawn
 
   const BEHIND = {
     plain() {},
@@ -507,7 +564,7 @@ const poster = (() => {
   }
 
   // ---------------------------------------------------------------- a recipe, tidied up
-  const SAME = { '3d': 'carved', sculpted: 'carved', engraved: 'carved', grain: 'carved', metal: 'chrome', polished: 'chrome', halftone: ['dots', 'fade'], halftones: ['dots', 'fade'], dots: 'fade', dotted: ['dots', 'fade'], glowing: 'dots', rings: 'dots', wave: 'lines', op: 'lines', pixel: 'blocks', pixels: 'blocks', voxel: 'blocks', flat: 'pop', comic: 'pop', stencil: 'pop', 'pop-art': 'pop', popart: 'pop', screenprint: 'pop', text: 'words', type: 'words', ascii: 'words', side: 'beside', hug: 'beside', left: 'beside', right: 'beside', around: 'grip', wrap: 'grip', between: 'grip', front: 'behind', over: 'behind', back: 'behind', in: 'inside', within: 'inside', radial: 'burst', explode: 'burst', none: 'plain', solid: 'plain', burst: 'rays', sunburst: 'rays', contour: 'echo', outline: 'echo', gradient: 'fade', shadow: 'giant', diagonal: 'stripes', circle: 'sun', big: 'giant' }
+  const SAME = { '3d': 'carved', sculpted: 'carved', engraved: 'banknote', engraving: 'banknote', etched: 'banknote', etching: 'banknote', money: 'banknote', currency: 'banknote', grain: 'carved', metal: 'chrome', polished: 'chrome', halftone: ['dots', 'fade'], halftones: ['dots', 'fade'], dots: 'fade', dotted: ['dots', 'fade'], glowing: 'dots', rings: 'dots', wave: 'lines', op: 'lines', pixel: 'blocks', pixels: 'blocks', voxel: 'blocks', flat: 'pop', comic: 'pop', stencil: 'pop', 'pop-art': 'pop', popart: 'pop', screenprint: 'pop', text: 'words', type: 'words', ascii: 'words', side: 'beside', hug: 'beside', left: 'beside', right: 'beside', around: 'grip', wrap: 'grip', between: 'grip', front: 'behind', over: 'behind', back: 'behind', in: 'inside', within: 'inside', radial: 'burst', explode: 'burst', none: 'plain', solid: 'plain', burst: 'rays', sunburst: 'rays', contour: 'echo', outline: 'echo', gradient: 'fade', shadow: 'giant', diagonal: 'stripes', circle: 'sun', big: 'giant' }
   const pick = (v, list, else_) => {        // the word meant, wherever it stands in what the AI wrote
     const words = String(v || '').toLowerCase().split(/[^a-z\d]+/).filter(Boolean), known = t => list.includes(t) ? t : [].concat(SAME[t] || []).find(s => list.includes(s)) || list.find(l => t.startsWith(l))
     return known(words.join('-')) || words.map(known).find(Boolean) || else_
@@ -520,7 +577,7 @@ const poster = (() => {
   const EMOJIS = /(?:\p{RI}\p{RI}|[#*\d]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{EMod})?)*)/gu
   const mend = (raw, i = 0) => {
     const r = typeof raw === 'object' && raw ? { ...raw } : {}, p = r.picture ?? r.emoji ?? r.photo, given = r.inks || r.colours || r.colors || {}, spare = SPARE[i % SPARE.length], wrong = []
-    let q = typeof p === 'string' ? (/^(data:|https?:|\.|\/)|\.(png|jpe?g|webp|heic)$/i.test(p) ? { photo: p } : { emoji: p }) : Array.isArray(p) ? { emoji: p.join(' ') } : { ...(p || {}) }
+    let q = typeof p === 'string' ? (/^\s*<svg|\.svg$/i.test(p) ? { drawing: p } : /^(data:|https?:|\.|\/)|\.(png|jpe?g|webp|heic)$/i.test(p) ? { photo: p } : { emoji: p }) : Array.isArray(p) ? { emoji: p.join(' ') } : { ...(p || {}) }
     if (q.emoji !== undefined) {            // one emoji, or two that get joined, even with words round them
       const all = String(q.emoji).match(EMOJIS) || []; if (all.length) { q.emoji = all[0]; if (all[1] && all[1] !== all[0] && !q.with) { q.with = all[1]; q.where ??= 'middle' } } else { if (String(q.emoji).trim()) wrong.push(`The picture came as words ("${String(q.emoji).trim().slice(0, 40)}"), not as an emoji. Pick one yourself, or ask your AI for one.`); delete q.emoji }
     }
@@ -542,7 +599,7 @@ const poster = (() => {
     }
     const whole = found.filter(r => r.picture !== undefined); return whole.length ? whole : found         // not the bits of recipe that people quote while they talk
   }
-  const face1 = p => typeof p === 'string' ? p : p && (p.emoji || p.letters || (p.photo ? 'photo' : 'pixels')) || ''
+  const face1 = p => typeof p === 'string' ? p : p && (p.emoji || p.letters || (p.photo ? 'photo' : p.drawing ? 'drawing' : 'pixels')) || ''
   const vary = (recipes, past = []) => {    // three posters for one job share nothing, and none of them repeats one of the last nine
     const list = recipes.map((r, i) => mend(r, i)), used = past.slice(-9).map(p => p.draw + ' ' + p.words), same = (a, b) => Math.hypot(...hex(a).map((v, k) => v - hex(b)[k])) < 90
     const next = (all, bad, from) => { for (let i = 1; i < all.length; i++) { const v = all[(all.indexOf(from) + i) % all.length]; if (!bad(v)) return v } return from }
@@ -562,29 +619,33 @@ const poster = (() => {
 
   // ---------------------------------------------------------------- the whole sheet
   let plain = null
+  const basics = () => plain ||= fetched('https://fonts.googleapis.com/css2?family=Archivo:wght@700&family=Noto+Sans+Devanagari:wght@700&family=Noto+Emoji:wght@300..700&family=Anybody:wght@100..900&display=block').then(css => css ? styled(css) : net.missed++)
+  const theirs = p => [p.emoji, p.with && (p.with.emoji || p.with)].find(t => typeof t === 'string' && borrowed(t))
+  const tuned = inks => {                   // dark enough to be a line, and light enough to shine
+    const c = Object.fromEntries(['paper', 'dark', 'light', 'spot'].map(n => [n, hex(inks[n])])); for (let i = 0; i < 12 && light(c.dark) > .06; i++) c.dark = blend(c.dark, [0, 0, 0], .3); for (let i = 0; i < 12 && light(c.light) < .62; i++) c.light = blend(c.light, [255, 255, 255], .3); return c
+  }
   const draw = async (raw, facts, { sheet = 'story', k = 1, index = 0, avoid = [] } = {}) => {
     facts = { ...facts, title: Array.isArray(facts.title) ? facts.title.map(t => String(t).trim().toUpperCase()) : String(facts.title || '').trim().toUpperCase() }
-    const S = SHEETS[sheet] || SHEETS.story, { w: W, h: H } = S, K = k, w = W * K, h = H * K, r = mend(raw, index), notes = [...r.wrong], said = []; if (!r.picture.photo && !r.picture.pixels && !r.picture.letters && !r.picture.emoji) r.picture = { letters: [...(Array.isArray(facts.title) ? facts.title.join('') : facts.title) || '?'][0] }
+    const S = SHEETS[sheet] || SHEETS.story, { w: W, h: H } = S, K = k, w = W * K, h = H * K, r = mend(raw, index), notes = [...r.wrong], said = []; if (!['photo', 'drawing', 'pixels', 'letters', 'emoji'].some(k => r.picture[k])) r.picture = { letters: [...(Array.isArray(facts.title) ? facts.title.join('') : facts.title) || '?'][0] }
     const same = t => String(Array.isArray(t) ? t.join(' ') : t || '').toLowerCase().replace(/\s+/g, ' ').trim(); if (r.title && same(r.title) !== same(facts.title)) { if (facts.title) r.title = undefined }
     if (Array.isArray(facts.title)) { r.title = facts.title; facts = { ...facts, title: facts.title.join(' ') } }
     if (!facts.title) facts = { ...facts, title: same(r.title) || 'UNTITLED' }; if (!raw?.seed) r.seed = [...same(facts.title) + JSON.stringify(r.picture.emoji || r.picture.letters || '') + index].reduce((h, ch) => (h * 31 + ch.codePointAt(0)) % 99991, 7)
     if (r.title) r.title = [].concat(r.title).map(t => String(t).trim().toUpperCase())
     if (r.picture.photo && !/[:.\/]/.test(r.picture.photo)) { if (facts.photo) r.picture.photo = facts.photo; else { notes.push('This recipe asks for a photo, but there isn\'t one. It shows the first letter instead.'); r.picture = { letters: [...facts.title][0] } } }
     const title = split(r.title || facts.title), lines = (facts.lines || []).map(l => String(l).trim().toUpperCase()).filter(Boolean), link = String(facts.link || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''), from = String(facts.from || '').trim().toUpperCase(), allText = [title.join(' '), ...lines, link, from].join(' ')
-    plain ||= fetched('https://fonts.googleapis.com/css2?family=Archivo:wght@700&family=Noto+Sans+Devanagari:wght@700&family=Noto+Emoji:wght@300..700&family=Anybody:wght@100..900&display=block').then(css => css ? styled(css) : net.missed++); await plain
+    await basics(); const foreign = net.missed ? undefined : theirs(r.picture); if (foreign) notes.push(`${foreign} isn't among Google's drawings, so this is this computer's own, and that may not be free to publish. Pick another one.`)
     if (!net.missed) await Promise.all([inked('700 30px Archivo', allText), JOINS.test(allText) && inked('700 30px "Noto Sans Devanagari"', allText), ...(r.draw === 'words' ? [1, 3, 5, 7, 9].map(n => inked(`${n}00 30px Anybody`, allText)) : [])])
     if (/script|lobster|pacifico|vibes|satisfy|caveat|sacramento|cursive|handwrit|allura|parisienne|courgette|yellowtail|cookie|tangerine|shadows into/i.test(r.font)) { notes.push(`${r.font} is handwriting, and it falls apart in capitals, so I used Bowlby One.`); r.font = 'Bowlby One' }
     let f = await face(r.font, allText.toUpperCase() + allText); if (!f) { if (!net.missed) notes.push(`There's no typeface called ${r.font} on Google Fonts, so I used Anybody.`); f = await face('Anybody', allText) || { name: 'Impact', weight: 400, wide: false } }
     const e = !JOINS.test(lines.join('')) && mixedUp(f) && await face('Archivo', allText) || f        // the typeface for the facts
 
     // inks
-    const c = Object.fromEntries(['paper', 'dark', 'light', 'spot'].map(n => [n, hex(r.inks[n])])); for (let i = 0; i < 12 && light(c.dark) > .06; i++) c.dark = blend(c.dark, [0, 0, 0], .3); for (let i = 0; i < 12 && light(c.light) < .62; i++) c.light = blend(c.light, [255, 255, 255], .3)
-    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const c = tuned(r.inks), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const night = light(c.paper) < .09, fair = [c.light, c.dark].sort((a, b) => contrast(b, c.paper) - contrast(a, c.paper)), wish = { spot: c.spot, dark: c.dark, light: c.light }[r.inks.title]
     const big = wish && contrast(wish, c.paper) >= 3 ? wish : contrast(c.light, c.paper) >= 3 ? c.light : c.dark, fine = contrast(big, c.paper) >= 4.5 ? big : fair[0], away = big === c.dark ? c.light : c.dark
     let tint = blend(c.paper, night ? c.spot : away, night ? .16 : away === c.light ? .30 : .11); while (contrast(big, tint) < 2.6 && contrast(big, c.paper) >= 3) tint = blend(tint, c.paper, .3)
 
-    const list = await picture(r.picture, f, { pop: 600, blocks: 500 }[r.draw] || 300, ['grip', 'burst', 'inside'].includes(r.words)), floor = list[0].floor ?? null, put = trial(list, W, H), tryit = pose => { const T = put(floor === null ? pose : { ...pose, y: Math.max(pose.y, H + 6 - floor * pose.s) }), more = list.slice(1); if (more.length) { const p = T.pose, cs = Math.cos(p.turn * RAD) * p.s, sn = Math.sin(p.turn * RAD) * p.s, in_ = more.filter(q => { const u = q.x * (p.flip ? -1 : 1), x = p.x + u * cs - q.y * sn, y = p.y + u * sn + q.y * cs, m = q.s * p.s * .33; return x > m && y > m && x < W - m && y < H - m }).length; if (in_ < more.length * .6) T.seen = 0 } return T }, turns = r.turn !== null ? [r.turn, r.turn - 7, r.turn + 7] : r.picture.photo || r.picture.pixels || r.draw === 'blocks' ? [0] : [0, -13, 13, -26, 26], poses = (ss, xs, ys, ts = turns) => every(ss, xs, ys, ts).map(([s, x, y, turn]) => ({ s, x, y, turn, flip: r.flip }))
+    const list = await picture(r.picture, f, WEIGHT[r.draw] || 300, ['grip', 'burst', 'inside'].includes(r.words)), floor = list[0].floor ?? null, put = trial(list, W, H), tryit = pose => { const T = put(floor === null ? pose : { ...pose, y: Math.max(pose.y, H + 6 - floor * pose.s) }), more = list.slice(1); if (more.length) { const p = T.pose, cs = Math.cos(p.turn * RAD) * p.s, sn = Math.sin(p.turn * RAD) * p.s, in_ = more.filter(q => { const u = q.x * (p.flip ? -1 : 1), x = p.x + u * cs - q.y * sn, y = p.y + u * sn + q.y * cs, m = q.s * p.s * .33; return x > m && y > m && x < W - m && y < H - m }).length; if (in_ < more.length * .6) T.seen = 0 } return T }, turns = r.turn !== null ? [r.turn, r.turn - 7, r.turn + 7] : r.picture.photo || r.picture.pixels || r.draw === 'blocks' ? [0] : [0, -13, 13, -26, 26], poses = (ss, xs, ys, ts = turns) => every(ss, xs, ys, ts).map(([s, x, y, turn]) => ({ s, x, y, turn, flip: r.flip }))
     const full = r.draw === 'dots' || r.draw === 'lines', L0 = () => S.side, R0 = () => W - S.side, room = (L1, R1) => (a, b) => { const [L, R] = lean(a, b, L1, R1); let t = 0; for (let i = 0; i <= 6; i++) { const y = mix(a, b, i / 6); t += Math.max(60, R(y) - L(y)) } return t / 7 }
     const natural = (l, t = f) => { const m = measured(l, t); return (m.find(e => e.s === 'condensed') || m.find(e => e.s === 'normal') || m[m.length >> 1]).r }
     const row = (items, x0, x1, y1, most) => {          // the facts side by side, as big as they'll go
@@ -712,11 +773,7 @@ const poster = (() => {
     for (const e of plan.set) if (e.kind === 'along' && !e.l.title && e.size < 28) tooSmall(e.l.text)
 
     // the picture, lit for the way it stands
-    const T = plan.T, finish = r.draw === 'chrome' ? 'chrome' : 'carved', FC = canvas(w, h), fp = pen(FC), made = new Map(list.map(q => [q, q.make(finish, T.pose.turn + q.turn, T.pose.flip, true)])); 
-    list.forEach((q, i) => {                // what's joined on gets a dark edge where it crosses the rest, or the two run together
-      if (i) { const dim = canvas(N, N), p = pen(dim), gap = (r.draw === 'blocks' ? 15 : 9) * K; p.drawImage(q.alpha, 0, 0); p.globalCompositeOperation = 'source-in'; p.fillStyle = '#000'; p.fillRect(0, 0, N, N); fp.globalCompositeOperation = 'source-atop'; for (let a = 0; a < 12; a++) { fp.save(); fp.translate(gap * Math.cos(a * 30 * RAD), gap * Math.sin(a * 30 * RAD)); place(fp, [q], T.pose, K, () => dim); fp.restore() } fp.globalCompositeOperation = 'source-over' }
-      place(fp, [q], T.pose, K, () => made.get(q))
-    })
+    const T = plan.T, { FC, fp, made } = lit(list, T.pose, w, h, K, r.draw, r.picture.paint !== false)
     let shone = null; if (plan.room) {     // the picture gets lighter towards the words, and keeps its dark edge
       const q = plan.room, deep = sampler(distance(T.m.map(v => 1 - v), T.w, T.h), T.w, T.h, 1 / C); shone = (X, Y) => { const d = Math.hypot(Math.max(0, q.L(Y) - X, X - q.R(Y)), Math.max(0, q.y0 - Y, Y - q.y1)); return d > 230 ? 0 : (1 - soft(.12, .85, d / (d + deep(X, Y) * C + 1))) * (1 - soft(70, 230, d)) }
       const im = fp.getImageData(0, 0, w, h), d = im.data; for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { const i = (y * w + u) * 4; if (!d[i + 3]) continue; const v = shone((u + .5) / K, (y + .5) / K); if (v > 0 && !(r.draw === 'pop' && d[i] < 17 && v < .35)) d[i] += (255 - d[i]) * v; if (v > .5 && r.draw !== 'pop') d[i + 2] = 0 } fp.putImageData(im, 0, 0)
@@ -743,7 +800,7 @@ const poster = (() => {
     const out = canvas(w, h), g = pen(out); g.fillStyle = css(c.paper); g.fillRect(0, 0, w, h)
     if (!full) BEHIND[r.ground](g, x)
     if (S.h - S.bottom > 200 && !full && r.ground !== 'fade') { let n = 0; const at = Math.round((S.bottom + 40) / C); for (let i = at * T.w; i < T.m.length; i++) n += T.m[i]; if (n < (T.m.length - at * T.w) * .22) { const lo = S.bottom + 20; FOOT[r.seed % (FOOT.length - (r.ground === 'plain' ? 1 : 0))](g, x, lo, night ? c.spot : c.dark) } }
-    const lift = r.words !== 'burst' && (r.lift ?? r.draw === 'blocks'); if (lift) { const tall = canvas(w, h), tg = pen(tall), p = pen(canvas(W, H)); for (const q of plan.set) if (q.size >= 84 && ['along', 'across'].includes(q.kind) && !q.on && !q.front) set(tg, q); p.drawImage(tall, 0, 0, W, H); const d = p.getImageData(0, 0, W, H).data; push(g, x, Float32Array.from({ length: W * H }, (_, i) => d[i * 4 + 3] / 255), x.vp, r.draw === 'blocks' ? .74 : .82, x.sides) }
+    const lift = r.words !== 'burst' && (r.lift ?? r.draw === 'blocks'); if (lift) { const tg = pen(canvas(w, h)); for (const q of plan.set) if (q.size >= 84 && ['along', 'across'].includes(q.kind) && !q.on && !q.front) set(tg, q); const d = tg.getImageData(0, 0, w, h).data; push(g, x, Float32Array.from({ length: w * h }, (_, i) => d[i * 4 + 3] / 255), x.vp, r.draw === 'blocks' ? .74 : .82, x.sides) }
     if (full) { PRINT[r.draw](g, x); g.drawImage(wall, 0, 0) }
     else {
       g.drawImage(wall, 0, 0)
@@ -773,6 +830,80 @@ const poster = (() => {
     return { canvas: out, notes, recipe: r, plan, mix: [r.draw, r.words, r.ground], area: T.area, seen: T.seen, words: said, rough }
   }
 
-  return { SHEETS, DRAW, WORDS, GROUND, N, clamp, mix, soft, dice, canvas, pen, hex, css, light, contrast, blend, distance, blur, smooth1, sampler, glyph, sculpt, typed, developed, face, measured, range, letters, split, mend, read, vary, lately, mark, draw, net }
+  // ---------------------------------------------------------------- one thing on its own, with nothing behind it, for a board that somebody else lays out
+  const LONG = 1400                         // units along the longer side of a board, so that dots, lines and grain are as fine as on a poster
+  const curve = (a, u) => {                 // one number, or several along the way, joined by a smooth line that's level at both ends
+    if (!Array.isArray(a)) return +a || 0; const n = a.length - 1; if (n < 1) return +a[0] || 0
+    const q = clamp(u) * n, i = Math.min(n - 1, q | 0), t = q - i, v = t * t, z = v * t, lean = j => j <= 0 || j >= n ? 0 : (a[j + 1] - a[j - 1]) / 2
+    return (2 * z - 3 * v + 1) * a[i] + (z - 2 * v + t) * lean(i) + (3 * v - 2 * z) * a[i + 1] + (z - v) * lean(i + 1)
+  }
+  const word = (text, f, wide, tall, top, bottom) => {      // big letters, each one a thing of its own: they stay sharp, and each of them catches the light. top and bottom say how much of the height is cut away along the word
+    const line = 4, m = nearest(text, f, wide / tall), t = tight(text, f), z = wide / (m.w * 400), style = `"${f.name}", Impact, "Arial Black", sans-serif`; let before = ''; ruler.font = `${f.weight} 400px ${style}`; ruler.fontStretch = m.s
+    const sits = (JOINS.test(text) ? [t] : [...new Intl.Segmenter().segment(t)].map(e => e.segment)).map(ch => { before += ch; const e = ruler.measureText(ch), at = ruler.measureText(before).width - e.width; return { ch, left: e.actualBoundingBoxLeft, x: (at - e.actualBoundingBoxLeft + m.left * 400) * z - wide / 2, w: (e.actualBoundingBoxLeft + e.actualBoundingBoxRight) * z } })
+    return sits.filter(l => l.ch.trim() && l.w > 1).map(({ ch, left, x, w }) => {
+      const L = Math.max(w, tall) + 2 * line + 6, q = N / L, high = tall * q, px = high / (m.up + m.down), over = Math.ceil(high * (m.cap ? .09 : .03)), c = canvas(w / z / 400 * px + 2, high + 2 * over), p = pen(c), o = pen(canvas(N, N)), n = Math.ceil(w * q)
+      p.font = `${f.weight} ${px}px ${style}`; p.fontStretch = m.s; p.fillStyle = '#fff'; write(p, ch, 1 + left / 400 * px, over + m.up * px, m, px, c.width); o.imageSmoothingQuality = 'high'
+      for (let i = 0; i < n; i++) { const u = (x + i / q) / wide + .5, a = high * (curve(top, u) - .5), b = high * (.5 - curve(bottom, u)), k = over / high * (b - a); if (b > a) o.drawImage(c, i * c.width / n, 0, Math.max(1, c.width / n), c.height, Math.round((N - w * q) / 2) + i, N / 2 + a - k, 1.35, b - a + 2 * k) }
+      const d = o.getImageData(0, 0, N, N).data, far = distance(Uint8Array.from({ length: N * N }, (_, i) => d[i * 4 + 3] > 127 ? 1 : 0), N, N), g = { on: Uint8Array.from(far, v => v > 0 && v <= line * q ? 1 : 0), out: Uint8Array.from(far, v => v > line * q ? 1 : 0), tone: null, thick: line * q * .75 / N }; g.size = g.out.reduce((t, v) => t + 1 - v, 0)
+      return { x: x + w / 2, y: 0, s: L, turn: 0, alpha: alphaOf(null, g.out), make: (finish, turn, flip) => sculpt(g, finish, turn, flip, false) }
+    })
+  }
+  const piece = async (o = {}) => {
+    const size = o.size === undefined ? [2800, 1575] : o.size; if (!Array.isArray(size) || size.length !== 2 || !size.every(v => v >= 40 && v <= 12000)) throw new Error('It needs a size like [2800, 1575]')
+    const only = o.draw === 'shadow', draw = only ? 'carved' : pick(o.draw, DRAW, o.draw ? null : 'carved'); if (!draw) throw new Error(`There's no style called "${o.draw}". Use ${DRAW.join(', ')}`)
+    const text = String(o.picture?.letters ?? '').trim(), r = mend({ picture: text ? { letters: 'A' } : o.picture, inks: o.inks, draw }), q = r.picture, notes = [], at = o.at || {}
+    if (!['photo', 'drawing', 'pixels', 'letters', 'emoji'].some(k => q[k])) throw new Error(r.wrong[0] || 'It needs a picture: an emoji, {"drawing": "kettle.svg"}, {"letters": "HELLO"} or {"photo": "cat.png"}')
+    const dead = () => { if (net.missed) { forget(); throw new Error('Google Fonts didn\'t answer. Check the internet and try again') } }, say = String(o.say || text || 'say what it says ').trim()
+    let f = { name: 'Impact', weight: 900 }; if (q.emoji || q.with || text || draw === 'words') { await basics(); dead(); const foreign = theirs(q); if (foreign) throw new Error(`${foreign} isn't among Google's drawings. This computer's own may not be free to publish, so pick another one`) }
+    if (text) { f = await face(o.font || 'Bowlby One', text.toUpperCase() + text); dead(); if (!f) { notes.push(`There's no typeface called ${o.font} on Google Fonts, so I used Bowlby One.`); f = await face('Bowlby One', text.toUpperCase() + text); dead() } }
+    if (draw === 'words') await Promise.all([1, 3, 5, 7, 9].map(n => inked(`${n}00 30px Anybody`, say.toUpperCase())))
+
+    // px is how many pixels of the board go to a unit. It's drawn larger than that and shrunk, which is what makes the edges clean
+    const less = o.shrink || 1, long = Math.max(...size), px = Math.max(1, long / LONG) * clamp(+o.coarse || 1, .4, 5) * less, [pw, ph] = size.map(v => Math.round(v * less)), K = Math.ceil(px * 1.4), W = Math.ceil(pw / px / C) * C, H = Math.ceil(ph / px / C) * C, w = W * K, h = H * K, bw = pw / px, bh = ph / px
+    const wide = at.wide && at.wide * bw, tall = at.tall && at.tall * bh, turn = +at.turn || 0, X = (at.x ?? .5) * bw, Y = (at.y ?? .5) * bh; let list, pose, seen
+    if (text) {
+      const t = JOINS.test(text) ? text : text.toUpperCase(), all = measured(t, f), usual = (all.find(e => e.s === 'normal') || all[all.length >> 1]).r, a = wide || (tall ? tall * usual : Math.min(.86 * bw, .7 * bh * usual)), b = tall || a / usual
+      list = word(t, f, a, b, o.top, o.bottom); pose = { x: X, y: Y, s: 1, turn, flip: false }; seen = Math.max(0, Math.min(bw, X + a / 2) - Math.max(0, X - a / 2)) * Math.max(0, Math.min(bh, Y + b / 2) - Math.max(0, Y - b / 2)) / a / b
+    } else {                                // as big as it was asked to be before it's turned, and with its middle in the right place after
+      list = await picture(q, f, WEIGHT[draw] || 300, true); if (q.emoji || q.with) dead()
+      const edges = turn => {
+        const p = pen(canvas(1600, 1600)); place(p, list, { x: 800, y: 800, s: 640, turn, flip: at.flip }, 1, l => l.alpha); const d = p.getImageData(0, 0, 1600, 1600).data, b = [1600, 1600, 0, 0]
+        for (let y = 0; y < 1600; y++) for (let x = 0; x < 1600; x++) if (d[(y * 1600 + x) * 4 + 3] > 127) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x + 1); b[3] = Math.max(b[3], y + 1) }
+        return b
+      }
+      const u = edges(0), b = turn ? edges(turn) : u, a = (u[2] - u[0]) / 640, c = (u[3] - u[1]) / 640, s = Math.min(wide ? wide / a : 1e9, tall ? tall / c : 1e9, wide || tall ? 1e9 : Math.min(.8 * bw / a, .8 * bh / c)); pose = { x: X - ((b[0] + b[2]) / 2 - 800) / 640 * s, y: Y - ((b[1] + b[3]) / 2 - 800) / 640 * s, s, turn, flip: !!at.flip }
+    }
+    const T = trial(list, W, H)(pose); seen ??= T.seen; if (!T.area) throw new Error('All of it is off the board. x and y say where its middle goes, from 0 to 1'); if (seen < .5) notes.push(`More than half of it is off the board: only ${Math.round(seen * 100)}% shows.`)
+
+    const c = tuned(r.inks), night = light(c.paper) < .09, away = contrast(c.light, c.paper) > 1.7 ? c.light : c.dark, tint = o.tint ? hex(ink(o.tint, '#ffffff')) : blend(c.paper, night ? c.spot : away, night ? .16 : away === c.light ? .3 : .11), full = draw === 'dots' || draw === 'lines'
+    const { FC, fp, made } = lit(list, pose, w, h, K, draw, q.paint !== false, !!text), F = fp.getImageData(0, 0, w, h).data, few = pen(canvas(W, H)); few.imageSmoothingQuality = 'high'; few.drawImage(FC, 0, 0, W, H); const F1 = few.getImageData(0, 0, W, H).data
+    let sx = 0, sy = 0, n = 0; T.m.forEach((v, i) => { if (v) { sx += i % T.w; sy += i / T.w | 0; n++ } }); const focus = o.focus ? [o.focus[0] * bw, o.focus[1] * bh] : [sx / n * C, sy / n * C]
+    const x = { K, W, H, w, h, S: { top: 40, bottom: H - 40, side: 40 }, seed: +o.seed || 7, T, list, made, F, F1, night, ...c, lite: c.light, tint, tint2: o.tint ? tint : blend(c.paper, tint, 1.9), focus, angle: +o.angle || 0, say, typed: !!q.pixels, photo: !!list[0].photo, shone: null, least: clamp(+o.least || 0), keep: () => 1e9, part: full ? 'in' : undefined }
+    x.at = (X, Y) => { const i = (clamp(Y | 0, 0, H - 1) * W + clamp(X | 0, 0, W - 1)) * 4; return { a: F1[i + 3] / 255, l: F1[i] / 255, s: F1[i + 2] / 255 } }
+    x.vp = o.towards ? [o.towards[0] * bw, o.towards[1] * bh] : [(focus[0] + W / 2) / 2, text ? focus[1] + H * .36 : focus[1] * .8 + H * .08]
+    const side = Array.isArray(o.sides) ? o.sides.map(v => hex(ink(v, r.inks.spot))) : [c.spot, blend(c.spot, c.dark, .3)]; x.sides = [side[0], side[1] || side[0]]
+    if (list[0].cells) { const e = list[0].cells; x.cell = pose.s * e.s / N; x.cols = e.w; x.rows = e.h; x.x0 = pose.x - pose.s / 2 + e.x0 * pose.s / N; x.y0 = pose.y - pose.s / 2 + e.y0 * pose.s / N } else { x.cell = o.cell ? o.cell * bw : clamp(Math.max(T.x1 - T.x0, T.y1 - T.y0) / 36, 20, 38); x.x0 = T.x0; x.y0 = T.y0; x.cols = Math.ceil((T.x1 - T.x0) / x.cell); x.rows = Math.ceil((T.y1 - T.y0) / x.cell) }
+    if (o.clear) {                          // the words that go on top: dots and lines stop at the letters, not at a box round them
+      const i = await load(o.clear), a = canvas(W / C, H / C), p = pen(a); p.imageSmoothingQuality = 'high'; p.drawImage(i, 0, 0, bw / C, bh / C); const d = p.getImageData(0, 0, a.width, a.height).data, solid = d[3] > 250, there = i => solid ? Math.hypot(d[i] - d[0], d[i + 1] - d[1], d[i + 2] - d[2]) > 60 : d[i + 3] > 60, near = distance(Uint8Array.from({ length: a.width * a.height }, (_, i) => there(i * 4) ? 1 : 0), a.width, a.height)
+      x.keep = (X, Y) => near[clamp(Y / C | 0, 0, a.height - 1) * a.width + clamp(X / C | 0, 0, a.width - 1)] * C
+    }
+
+    let sides = null; if (o.sides && draw !== 'blocks' && !only) {      // once, and then laid under the print
+      sides = canvas(w, h); push(pen(sides), x, Float32Array.from({ length: w * h }, (_, i) => F[i * 4 + 3] / 255), x.vp, 1 - clamp(+o.deep || .26, .02, .9), x.sides, 9, 4)
+    }
+    const fall = o.shadow === undefined ? only || ['carved', 'chrome', 'banknote'].includes(draw) && !o.sides : o.shadow, [dx, dy, wideness, much] = Array.isArray(fall) ? fall : [32, 38, 15, .84], shade = fall && (night && !Array.isArray(fall) && !only ? fallen(x, 0, 0, 46, .9) : fallen(x, dx, dy, wideness, much))
+    const print = under => {
+      const out = canvas(w, h), g = pen(out); g.fillStyle = under; g.fillRect(0, 0, w, h); if (shade) night && !Array.isArray(fall) && !only ? halftone(g, x, shade, c.spot, 10.5) : halftone(g, x, shade, c.dark); if (sides) g.drawImage(sides, 0, 0); if (!only) PRINT[draw](g, x); return out
+    }
+    const small = from => { const e = canvas(pw, ph), g = pen(e); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, W * px, H * px); paper(g, { W, H, K: px, w: pw, h: ph }); return e }
+    const a = print('#ffffff'), ag = pen(a), A = ag.getImageData(0, 0, w, h), d = A.data, B = pen(print('#000000')).getImageData(0, 0, w, h).data      // on white and on black: where the two differ, there's nothing in front
+    for (let i = 0; i < d.length; i += 4) { const solid = clamp(1 - (d[i] - B[i] + d[i + 1] - B[i + 1] + d[i + 2] - B[i + 2]) / 765); if (solid < .008) { d[i + 3] = 0; continue } for (let k = 0; k < 3; k++) d[i + k] = B[i + k] / solid; d[i + 3] = solid * 255 }
+    ag.putImageData(A, 0, 0); const made1 = small(a), v = pen(made1).getImageData(0, 0, pw, ph).data, box = [pw, ph, 0, 0]
+    for (let y = 0; y < ph; y++) for (let u = 0; u < pw; u++) if (v[(y * pw + u) * 4 + 3] > 8) { box[0] = Math.min(box[0], u); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], u + 1); box[3] = Math.max(box[3], y + 1) }
+    let ground = null; if (o.ground) { const e = canvas(w, h), g = pen(e); g.fillStyle = css(c.paper); g.fillRect(0, 0, w, h); if (full) PRINT[draw](g, { ...x, part: 'out' }); else BEHIND[pick(o.ground, GROUND, 'plain')](g, x); ground = small(e) }
+    return { canvas: made1, ground, box, notes, draw: only ? 'shadow' : draw }
+  }
+
+  return { piece, borrowed, closed, SHEETS, DRAW, WORDS, GROUND, N, clamp, mix, soft, dice, canvas, pen, hex, css, light, contrast, blend, distance, blur, smooth1, sampler, glyph, sculpt, typed, developed, face, measured, range, letters, split, mend, read, vary, lately, mark, draw, net }
 })()
 if (typeof module !== 'undefined') module.exports = poster

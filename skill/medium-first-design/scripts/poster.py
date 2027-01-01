@@ -48,6 +48,16 @@ def embedded(source, folder):
     return f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
 
+def packed(picture, folder):
+    """The picture in a recipe, with its file inside it. "mine" means the photo in the facts."""
+    if isinstance(picture, str) and re.search(r"\.(svg|png|jpe?g|webp)$", picture, re.I):
+        picture = {"drawing" if picture.lower().endswith(".svg") else "photo": picture}
+    if not isinstance(picture, dict):
+        return picture
+    return {kind: embedded(v, folder) if kind in ("drawing", "photo") and isinstance(v, str) and not v.lstrip().startswith("<") and re.search(r"[./:]", v) else v
+            for kind, v in picture.items()}
+
+
 def job_from(path):
     """The facts and the recipes, with every picture packed in."""
     try:
@@ -62,11 +72,7 @@ def job_from(path):
     for name in ("logo", "photo"):
         if facts.get(name):
             facts[name] = embedded(facts[name], path.parent)
-    for recipe in posters:
-        picture = recipe.get("picture") if isinstance(recipe, dict) else None
-        photo = picture.get("photo") if isinstance(picture, dict) else None
-        if photo and re.search(r"[./:]", photo):  # "mine" means the photo in the facts
-            picture["photo"] = embedded(photo, path.parent)
+    posters = [{**r, "picture": packed(r["picture"], path.parent)} if isinstance(r, dict) and "picture" in r else r for r in posters]
     return {"facts": facts, "posters": posters[:3]}
 
 
@@ -125,7 +131,7 @@ def main(argv=None):
         out.mkdir(parents=True, exist_ok=True)
         job["sheet"] = sheets[0]
         try:
-            browser = Browser()
+            browser = Browser(patience=300)
         except EyeError as error:
             (out / "posters.html").write_text(page_with(job), encoding="utf-8")
             print(f"{out / 'posters.html'}  draws the posters when it's opened in a browser\n{error}")

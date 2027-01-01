@@ -151,12 +151,29 @@ line.complexStrokeProperties = { type: 'BRUSH', brushType: 'STRETCH', brushName:
 
 **12. Pixel art, as shapes** and not as a picture: `pixels.md`.
 
+**13. One phone, any screen.** For boards that show an app, each screen is a component, and so is the phone, with a property that says which screen it shows:
+
+```js
+const phone = figma.createComponent(); phone.name = 'Phone'        // the body, the rim and the buttons are drawn in here too
+const screen = screens[0].createInstance(); screen.name = 'screen'; phone.appendChild(screen)
+const which = phone.addComponentProperty('Screen', 'INSTANCE_SWAP', screens[0].id,
+  { preferredValues: screens.map(s => ({ type: 'COMPONENT', key: s.key })) })
+screen.componentPropertyReferences = { mainComponent: which }
+const one = phone.createInstance(); board.appendChild(one)
+one.setProperties({ [which]: screens[3].id })
+one.rescale(0.6)                                   // not resize: the corners and lines have to shrink with it
+```
+
+When a screen changes, you change it once, and every board has it.
+
 ## Pictures
 
 - Send them with `upload_assets`: ask for the addresses, post each file's bytes to its own one, straight away. They work once and expire in minutes. Eight at a time is fine.
 - **Figma shrinks anything longer than 4,096 pixels.** Cut long pages into slices that meet exactly, and export at twice the size they're shown.
 - Name each layer after what's in the picture, in words that would do as alt text.
 - No faded edges with masks. Bake the fade into the picture.
+- **A printed object** (`printed.md`) is one see-through picture layer. The ground, the phones and the words are layers of their own. Never send a whole board as one flat picture, because nobody can change that.
+- **If an upload hangs,** the picture is too heavy, and coloured grain is the usual reason. Ask for a new address, and send it smaller or in grey.
 
 ## A prototype people want to play
 
@@ -182,7 +199,7 @@ https://www.figma.com/proto/<file key>/<any name>?page-id=2%3A5&node-id=56-260&s
 5. **Look closely at the parts people will point at.** Put a slice over one, `await slice.screenshot({ scale: 2, contentsOnly: false })`, and remove it in the same call. Five a call at most, each with its own name: two with the same name, size and place come back as one.
 6. **Type something longer into every label,** and three figures where there are two.
 
-`eye.py` can't open a Figma file. In step 6 of `SKILL.md`, these take its place.
+`eye.py` can't open a Figma file. In step 6 of `SKILL.md`, these take its place. It can compare two pictures, though: if the same design was also exported from code, put Figma's picture of the frame beside it with `eye.py same`. Specks along the edges are only two programs drawing an edge. A whole patch is something missing.
 
 ## What goes wrong
 
@@ -202,6 +219,9 @@ https://www.figma.com/proto/<file key>/<any name>?page-id=2%3A5&node-id=56-260&s
 | "Node does not exist", halfway through changing a copy | You hid a part of it, and hidden parts drop out of `children`. Start the script with `figma.skipInvisibleInstanceChildren = false` |
 | A variant is missing from the list | There's a comma in its name. Commas separate the properties |
 | Dashes are squeezed at the ends | Make the line a whole number of dashes and gaps long. A pattern takes eight numbers at most |
+| A picture you asked for isn't in the answer | It was over a million characters, or there were more than five. Ask for a smaller scale, or fewer |
+| "Exceeds the 64000-byte limit" | Send the answer back in slices of 60,000 characters |
+| An SVG you brought in looks different | Blend modes on pictures got lost, and lines drawn inside a shape became masks. Set `blendMode` and `strokeAlign = 'INSIDE'` again |
 | A change half worked, then failed | The answer says whether it's safe to repeat. If not, look at the file first |
 
 Take out every test frame you made. Save a version (`save_file_version`) at each point you'd want back.

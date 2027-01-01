@@ -98,7 +98,7 @@ Generated pages fail here most often. In order of preference:
 2. **Draw the subject's own diagram in SVG:** a cross-section, a plan, a pattern, a tool's outline, a chart of real numbers. Geometry from the real thing (88 keys, true proportions, actual tide times) beats an illustration of a mood.
    - Keep to one line weight, or one flat fill style, and to the palette.
    - Work out coordinates in code when there's repetition. Don't place forty things by hand.
-   - Don't draw people, hands, faces or animals in SVG unless they're very simple. They come out badly. Dot art is the exception (`pixels.md`).
+   - Don't draw people, hands, faces or animals in SVG unless they're very simple. They come out badly. Two ways round it: dot art (`pixels.md`), or somebody's open drawing, sculpted and printed (`printed.md`).
 3. **Make type the picture:** one letter, word or number, huge and cropped.
 4. **Use the material:** a real texture made in CSS or SVG (ruled paper, weave, halftone, wood end-grain), used in one place.
 5. **Leave a marked space** with a brief for the photo: subject, framing, light. Do this when only a photo will do, such as a team or a dish.

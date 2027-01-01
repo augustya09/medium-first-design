@@ -32,6 +32,7 @@ MORE = [
     {"picture": {"letters": "28"}, "draw": "chrome", "words": "behind", "ground": "echo", "font": "Titan One", "inks": {"paper": "tomato", "dark": "black", "light": "ivory", "spot": "teal"}},
     {"picture": {"pixels": [".##.", "#oo#", "#**#", ".##."]}, "draw": "words", "words": "beside", "side": "left", "ground": "fade", "font": "Unbounded", "inks": {"paper": "#ffd400", "dark": "#17130a", "light": "#ffffff", "spot": "#e5352b"}},
     {},
+    {"picture": "🗿", "draw": "banknote", "words": "beside", "ground": "rays", "font": "Bowlby One", "inks": {"paper": "#2f8f6b", "dark": "#07190f", "light": "#f4f1dc", "spot": "#ffb02e"}},
 ]
 MARGINS = {"story": (60, 250, 1020, 1580), "post": (60, 54, 1020, 1296), "a3": (48, 48, 1032, 1480)}  # Instagram covers the top and the foot of a story
 SIZES = {"story": (1080, 1920), "post": (1080, 1350), "a3": (1080, 1528)}
@@ -79,16 +80,16 @@ def png(path, w, h, at):
 
 
 class Drawn(unittest.TestCase):
-    """Eight recipes on three sheets."""
+    """Nine recipes on three sheets."""
     @classmethod
     def setUpClass(cls):
         cls.made = {}
 
-        def draw(sheet):
+        def draw(sheet, part):
             with eye.Browser() as browser, studio(browser) as tab:
-                for i, recipe in enumerate(RECIPES + MORE):
+                for i, recipe in list(enumerate(RECIPES + MORE))[part::2]:
                     cls.made[sheet, i] = tab.js(LOOK % (json.dumps(recipe), json.dumps(FACTS), json.dumps(sheet), i))
-        together(*(lambda s=s: draw(s) for s in SIZES))
+        together(*(lambda s=s, part=part: draw(s, part) for s in SIZES for part in (0, 1)))
 
     def each(self):
         for (sheet, i), m in sorted(self.made.items()):
@@ -122,6 +123,15 @@ class Drawn(unittest.TestCase):
             if i == 4:
                 self.assertIn("Pixelify Sans", {t["font"] for t in m["words"]}, "but the title keeps it")
 
+    def test_colours_can_be_called_by_their_names(self):
+        self.assertEqual(self.made["story", 5]["inks"]["spot"], "#008080")
+
+    def test_an_empty_recipe_still_makes_a_poster(self):
+        self.assertEqual(self.made["post", 7]["mix"][0] in ("carved", "banknote", "chrome", "dots", "lines", "blocks", "pop", "words"), True)
+
+
+class OnItsOwn(unittest.TestCase):
+    """One poster at a time: slow answers, wrong names, and what the printer would see."""
     def test_a_bad_line_never_leaves_you_waiting(self):
         draw = "poster.draw(%s, %s, { sheet: 'post' }).then(m => [m.rough, m.notes.join(' '), m.words.map(w => w.font)])" % (json.dumps(RECIPES[0]), json.dumps(FACTS))
         with eye.Browser() as browser, studio(browser) as tab:
@@ -132,10 +142,44 @@ class Drawn(unittest.TestCase):
             self.assertLess(time.time() - began, 15)
             self.assertTrue(rough and "Google Fonts didn't answer" in notes, notes)
             tab.call("Fetch.disable")
+            tab.js("poster.net.wait = 9000")  # as long as anybody gets: a real answer can take a second
             rough, notes, fonts = tab.js(draw)
             self.assertFalse(rough, notes)
             self.assertIn("Bowlby One", fonts)
             self.assertIn("no typeface called Impact Pro Ultra", tab.js(draw.replace("Bowlby One", "Impact Pro Ultra"))[1])
+
+    def test_the_sides_of_big_letters_meet(self):
+        """Paper that shows through between the sides of two letters looks like a crack in the print."""
+        count = """(async () => {               // rows of cracks: paper less than 8 wide with print on both sides of it, for 25 rows or more
+          const m = await poster.draw(%s, %s, { sheet: 'post' }), c = m.canvas, w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data, paper = poster.hex(m.recipe.inks.paper); let n = 0
+          for (const t of m.words.filter(t => t.size > 84)) {
+            const [x0, y0, x1, y1] = t.box; let open = []; const shut = l => { if (l.rows >= 25) n += l.rows }
+            for (let y = y0; y < y1; y++) {
+              const runs = []; let from = -1; for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; if (Math.hypot(d[i] - paper[0], d[i + 1] - paper[1], d[i + 2] - paper[2]) >= 60) { if (from >= 0 && x - from > 1 && x - from < 9) runs.push({ a: from, b: x, rows: 1 }); from = x } }
+              for (const r of runs) { const was = open.find(o => o.a <= r.b && o.b >= r.a); if (was) { r.rows = was.rows + 1; was.used = 1 } } open.filter(o => !o.used).forEach(shut); open = runs
+            } open.forEach(shut) }
+          return n })()"""
+        inks = {"paper": "#f6c63c", "dark": "#0b0a08", "light": "#fff1ce", "spot": "#4a5bc9"}
+        with eye.Browser() as browser, studio(browser) as tab:
+            for recipe in ({"picture": "🐌", "draw": "carved", "words": "behind", "font": "Bowlby One", "lift": True, "inks": inks}, {"picture": "🦆", "draw": "blocks", "words": "grip", "font": "Titan One", "inks": inks}):
+                with self.subTest(recipe["draw"]):
+                    self.assertEqual(tab.js(count % (json.dumps(recipe), json.dumps(FACTS))), 0)
+
+    def test_grain_for_the_printer_is_not_little_squares(self):
+        steps = """(async () => {
+          const k = 3, m = await poster.draw(%s, %s, { sheet: 'post', k }), c = m.canvas, w = c.width, T = m.plan.T, d = c.getContext('2d').getImageData(0, 0, w, c.height).data, sum = [0, 0], n = [0, 0]
+          for (let y = 0; y < c.height; y += 5) for (let x = 0; x < w - 1; x++) if (T.m[(y / k / 4 | 0) * T.w + (x / k / 4 | 0)]) { const i = (y * w + x) * 4, q = x %% k === k - 1 ? 1 : 0; sum[q] += Math.abs(d[i] - d[i + 4]); n[q]++ }
+          return [sum[0] / n[0], sum[1] / n[1]] })()"""
+        with eye.Browser() as browser, studio(browser) as tab:
+            inside, between = tab.js(steps % (json.dumps({"picture": "🐌", "draw": "carved", "words": "behind", "font": "Anton"}), json.dumps(FACTS)))
+        self.assertLess(between, inside * 2, "every third step is a jump, so the grain is made of squares")
+
+    def test_it_says_when_a_picture_isnt_googles(self):
+        """This number is kept for an emoji nobody has drawn yet. A Mac would draw its own box, or one day its own art."""
+        with eye.Browser() as browser, studio(browser) as tab:
+            notes = tab.js("poster.draw(%s, %s, { sheet: 'post' }).then(m => m.notes.join(' '))" % (json.dumps({"picture": "\U0001FAFF", "draw": "pop", "words": "beside", "font": "Anton"}), json.dumps(FACTS)))
+            self.assertIn("isn't among Google's drawings", notes)
+            self.assertEqual(tab.js("[poster.borrowed('🐌'), poster.borrowed('❤️'), poster.borrowed('🧑‍🚀'), poster.borrowed('👍🏽')]"), [False] * 4)
 
     def test_an_accent_sits_close_to_its_letter(self):
         with eye.Browser() as browser, studio(browser) as tab:
@@ -144,12 +188,6 @@ class Drawn(unittest.TestCase):
               return [...['CAFE', 'CAFÉ'].map(word => poster.measured(word, f)[0].up), g.measureText('CAFÉ').actualBoundingBoxAscent / 400] })""")
         self.assertLess(marked - plain, (natural - plain) * .75, "CAFÉ would leave a hole under the line above it")
         self.assertGreater(marked - plain, (natural - plain) * .5, "the accent would run into the line above it")
-
-    def test_colours_can_be_called_by_their_names(self):
-        self.assertEqual(self.made["story", 5]["inks"]["spot"], "#008080")
-
-    def test_an_empty_recipe_still_makes_a_poster(self):
-        self.assertEqual(self.made["post", 7]["mix"][0] in ("carved", "chrome", "dots", "lines", "blocks", "pop", "words"), True)
 
 
 class Run(unittest.TestCase):
@@ -160,12 +198,14 @@ class Run(unittest.TestCase):
         here = cls.here = pathlib.Path(cls.dir.name)
         png(here / "logo.png", 90, 60, lambda x, y: (230, 40, 60, 255) if 8 < x < 82 and 8 < y < 52 else (0, 0, 0, 0))
         png(here / "jug.png", 240, 320, lambda x, y: (max(20, 230 - 2 * abs(x - 90)),) * 3 + (255,) if abs(x - 120) < 40 + 30 * (y > 120) and 30 < y < 290 else (236, 238, 240, 255))
+        (here / "kettle.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M20 40H80V90H20Z" fill="#fff" stroke="#000" stroke-width="4"/></svg>', encoding="utf-8")
         cls.said = {}
         photo = {"facts": {**FACTS, "photo": "jug.png", "logo": "logo.png"}, "posters": [{**RECIPES[0], "picture": {"photo": "mine"}, "words": "behind"}, {**RECIPES[1], "picture": {"photo": "jug.png", "shape": "❤️"}, "words": "grip"}, RECIPES[2]]}
         good = {"facts": FACTS, "posters": RECIPES}
         together(
             lambda: (cls.run_it("first", good, "--sheet", "story,post", past="same"), cls.run_it("second", {"facts": {**FACTS, "title": "Another one"}, "posters": RECIPES}, past="same")),
             lambda: cls.run_it("photo", photo, "--sheet", "post"),
+            lambda: cls.run_it("drawing", {"facts": FACTS, "posters": [{**RECIPES[1], "picture": "kettle.svg"}]}, "--sheet", "post"),
             lambda: cls.run_it("large", {"facts": FACTS, "posters": RECIPES[1:2]}, "--sheet", "a3", "--large"),
             lambda: cls.run_it("broken", '{"facts": '), lambda: cls.run_it("no title", {"facts": {}, "posters": RECIPES}),
             lambda: cls.run_it("no logo", {**good, "facts": {**FACTS, "logo": "gone.png"}}), lambda: cls.run_it("no sheet", good, "--sheet", "square"))
@@ -201,6 +241,11 @@ class Run(unittest.TestCase):
         self.assertEqual(self.said["photo"].returncode, 0, self.said["photo"].stderr)
         self.assertNotIn("there isn't one", self.said["photo"].stdout)
         self.assertEqual((self.here / "photo" / "posters.html").read_text(encoding="utf-8").count("data:image/png;base64,"), 3)
+
+    def test_a_drawing_of_your_own_gets_used(self):
+        self.assertEqual(self.said["drawing"].returncode, 0, self.said["drawing"].stderr)
+        self.assertEqual(self.size("drawing", "1-post.png"), SIZES["post"])
+        self.assertIn("data:image/svg+xml;base64,", (self.here / "drawing" / "posters.html").read_text(encoding="utf-8"))
 
     def test_an_a3_for_the_printer_is_three_times_as_big(self):
         self.assertEqual(self.size("large", "1-a3.png"), (3240, 4584), self.said["large"].stderr)

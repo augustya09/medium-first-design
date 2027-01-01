@@ -8,6 +8,8 @@
   eye.py keep save PAGE FILE.json
   eye.py keep check FILE.json PAGE [--allow "old text"]...
   eye.py compare BEFORE_DIR AFTER_DIR --out sheet.png
+  eye.py same BEFORE.png AFTER.png [--box x,y,w,h]... [--out where.png]
+  eye.py boards PICTURE... --out DIR [--cover cover.png] [--page "#000000"]
 
   Add --do "JAVASCRIPT" to look, measure or keep to reach a state behind a
   click first: --do "document.querySelector('#menu').click()"
@@ -16,6 +18,14 @@
   watches the opening, stops ten times on the way down, presses Tab all the way
   round, refreshes halfway, and opens it in seven window shapes, without 3D and
   without scripts.
+
+  same is for a change that had to leave something alone. Name each part that was
+  settled with --box, in pixels. It says whether that part is still the same, and
+  lists every place that isn't.
+
+  boards is for a portfolio page: pictures met one under another in a browser
+  window. It puts each of them in a laptop's window and on a phone, and the cover
+  at the sizes it's judged at.
 
 PAGE is a file or a URL. MEDIUM is one of: website, product, phone, print,
 social, slides, email. Needs Python 3.8+ and Chrome, Chromium, Edge or Brave.
@@ -64,6 +74,10 @@ SETTLE_MS = 1200  # time for opening animations to finish
 MOMENTS = (.2, .6, 1.2, 2.5, 5)  # seconds after it opens
 POINTS = 10  # places to stop on the way down
 PAUSE = .8  # seconds for a scene to catch up with the scroll
+FIRST_PICTURE = 10  # seconds for Chrome to draw its first picture. If the screen is asleep, it can start and never draw
+SAME = 12  # of 255. A colour that's off by less is one nobody could tell apart
+# How a portfolio page shows a picture on a laptop: measured on Behance in December 2026. Sites change these.
+PORTFOLIO = {"window": (1440, 790), "shown": 1150, "first": 137, "phone": 390, "covers": (404, 202, 115), "windows": 6}
 WINDOWS = [(390, 844), (844, 390), (768, 1024), (1024, 768), (1440, 900), (1920, 1080), (2560, 1080)]
 
 
@@ -107,8 +121,8 @@ def find_chrome():
 class _Socket:
     """Just enough WebSocket to talk to Chrome on this machine."""
 
-    def __init__(self, port, path):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+    def __init__(self, port, path, patience=60):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=patience)
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall((
             f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
@@ -122,18 +136,22 @@ class _Socket:
             raise EyeError("Chrome refused the connection.")
 
     def _fill(self):
-        data = self.sock.recv(1 << 20)
+        self.buf += self._more()
+
+    def _more(self):
+        try:
+            data = self.sock.recv(1 << 20)
+        except socket.timeout:
+            raise EyeError("Chrome stopped answering. Wake the screen if it's asleep, and run this again")
         if not data:
             raise EyeError("Chrome closed unexpectedly.")
-        self.buf += data
+        return data
 
     def _take(self, n):
         if len(self.buf) < n:
             parts, have = [self.buf], len(self.buf)
             while have < n:
-                data = self.sock.recv(1 << 20)
-                if not data:
-                    raise EyeError("Chrome closed unexpectedly.")
+                data = self._more()
                 parts.append(data)
                 have += len(data)
             self.buf = b"".join(parts)
@@ -192,8 +210,9 @@ class _Server(http.server.ThreadingHTTPServer):
 
 
 class Browser:
-    def __init__(self, first=None):
+    def __init__(self, first=None, patience=60):
         self.first = first  # script to run on each page before looking at it
+        self.patience = patience  # seconds to wait for any one answer
         self.servers = {}
         self.events = collections.defaultdict(list)
         self.next_id = 0
@@ -205,18 +224,35 @@ class Browser:
                  "--remote-debugging-port=0", f"--user-data-dir={self.profile}"]
         if sys.platform.startswith("linux") and os.geteuid() == 0:
             flags.append("--no-sandbox")  # Chrome won't start as root in a container otherwise
-        # A page drawn in 3D shows its fallback when 3D is off, so go without only if Chrome won't start with it.
-        door = (self._start([*flags, "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"])
-                or self._start([*flags, "--disable-gpu"]))
-        if not door:
-            self.close()
-            raise EyeError("Chrome didn't start.")
-        self.ws = _Socket(*door)
+        # A page drawn in 3D shows its fallback when 3D is off, so go without only if Chrome won't start with it, or won't draw.
+        for more in (["--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"], ["--disable-gpu"]):
+            door = self._start([*flags, *more])
+            if door:
+                self.ws = _Socket(*door, patience=patience)
+                if self._draws():
+                    return
+                self._stop()
+        self.close()
+        raise EyeError("Chrome didn't start.")
+
+    def _draws(self):
+        """Whether it can make a picture at all. One that can't would keep everybody waiting."""
+        self.ws.sock.settimeout(FIRST_PICTURE)
+        try:
+            tab = Tab(self, None, 40, 40)
+            tab.shot()
+            tab.close()
+        except EyeError:
+            return False
+        self.ws.sock.settimeout(self.patience)
+        return True
 
     def _start(self, flags):
+        port_file = pathlib.Path(self.profile) / "DevToolsActivePort"
+        if port_file.exists():
+            port_file.unlink()  # from the one before, which has gone
         self.proc = subprocess.Popen([find_chrome(), *flags, "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        port_file = pathlib.Path(self.profile) / "DevToolsActivePort"
         for _ in range(300):
             lines = port_file.read_text().split("\n") if port_file.exists() else []
             if len(lines) >= 2 and lines[1]:
@@ -227,19 +263,24 @@ class Browser:
         self.proc.kill()
         return None
 
-    def close(self):
-        for server in self.servers.values():
-            server.shutdown()
-            server.server_close()
-        self.servers = {}
+    def _stop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.proc.wait(10)
         if self.ws:
             self.ws.sock.close()
+        self.events.clear()
+
+    def close(self):
+        for server in self.servers.values():
+            server.shutdown()
+            server.server_close()
+        self.servers = {}
+        self._stop()
         shutil.rmtree(self.profile, ignore_errors=True)
 
     def __enter__(self):
@@ -979,6 +1020,157 @@ def print_tried(report):
     return code
 
 
+# ---------------------------------------------------------------- same
+
+DIFFER = """(async () => {
+  const load = async s => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return { c, g, w: c.width, h: c.height, d: g.getImageData(0, 0, c.width, c.height).data } }
+  const [a, b] = await Promise.all([%s, %s].map(load)), boxes = %s, least = %d, draw = %s, { w, h } = a; if (b.w !== w || b.h !== h) return { sizes: [w, h, b.w, b.h] }
+  const parts = boxes.map(() => ({ n: 0, most: 0 })), cell = Math.max(8, Math.ceil(Math.max(w, h) / 120)), cols = Math.ceil(w / cell), rows = Math.ceil(h / cell), grid = new Map(), red = draw && b.g.getImageData(0, 0, w, h); let most = 0, all = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, v = Math.max(Math.abs(a.d[i] - b.d[i]), Math.abs(a.d[i + 1] - b.d[i + 1]), Math.abs(a.d[i + 2] - b.d[i + 2]), Math.abs(a.d[i + 3] - b.d[i + 3])), on = v > least
+    if (v) { most = Math.max(most, v); boxes.forEach(([p, q, r, s], k) => { if (x >= p && y >= q && x < p + r && y < q + s) { parts[k].most = Math.max(parts[k].most, v); if (on) parts[k].n++ } }) }
+    if (red) { const g = on ? 0 : .25 * (.3 * b.d[i] + .59 * b.d[i + 1] + .11 * b.d[i + 2]) + 170; red.data[i] = on ? 230 : g; red.data[i + 1] = on ? 20 : g; red.data[i + 2] = on ? 60 : g; red.data[i + 3] = 255 }
+    if (on) { all++; const k = (y / cell | 0) * cols + (x / cell | 0), c = grid.get(k); if (c) { c[0] = Math.min(c[0], x); c[1] = Math.min(c[1], y); c[2] = Math.max(c[2], x + 1); c[3] = Math.max(c[3], y + 1); c[4]++ } else grid.set(k, [x, y, x + 1, y + 1, 1]) }
+  }
+  const places = []; for (const first of [...grid.keys()]) if (grid.has(first)) {        // spots that touch are one place
+    const todo = [first], p = [...grid.get(first)]; grid.delete(first)
+    while (todo.length) { const k = todo.pop(), x = k %% cols, y = k / cols | 0; for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) { const q = j * cols + i, c = i >= 0 && i < cols && grid.get(q); if (!c) continue; grid.delete(q); todo.push(q); p[0] = Math.min(p[0], c[0]); p[1] = Math.min(p[1], c[1]); p[2] = Math.max(p[2], c[2]); p[3] = Math.max(p[3], c[3]); p[4] += c[4] } }
+    if (p[4] > 3) places.push(p)
+  }
+  let png = null; if (red) { b.g.putImageData(red, 0, 0); b.g.lineWidth = Math.max(2, w / 500); boxes.forEach((q, k) => { b.g.strokeStyle = parts[k].n > 3 ? '#e6143c' : '#0a8f4f'; b.g.strokeRect(...q) }); png = b.c.toDataURL('image/png').slice(22) }
+  return { size: [w, h], parts, most, changed: all / w / h, places: places.sort((p, q) => q[4] - p[4]).map(p => [p[0], p[1], p[2] - p[0], p[3] - p[1]]), png }
+})()"""
+
+
+def picture_uri(path):
+    path = pathlib.Path(path).expanduser()
+    if not path.is_file():
+        raise EyeError(f"Can't find {path}")
+    kind = {".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}.get(path.suffix.lower(), "png")
+    return f"data:image/{kind};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+def same(browser, before, after, boxes=(), out=None):
+    """What's different between two pictures, and whether the parts that were settled stayed as they were."""
+    pair, boxes = [json.dumps(picture_uri(p)) for p in (before, after)], [list(b) for b in boxes]
+    tab = Tab(browser, None, 300, 200)
+    try:
+        found = tab.js(DIFFER % (*pair, json.dumps(boxes), SAME, "true" if out else "false"))
+    finally:
+        tab.close()
+    if "sizes" in found:
+        w, h, w2, h2 = found["sizes"]
+        raise EyeError(f"They're {w} x {h} and {w2} x {h2}. Save both at the same size first")
+    w, h = found["size"]
+    for x, y, bw, bh in boxes:
+        if x < 0 or y < 0 or bw < 1 or bh < 1 or x + bw > w or y + bh > h:
+            raise EyeError(f"The box {x},{y},{bw},{bh} isn't all on the picture, which is {w} x {h}")
+    if out:
+        pathlib.Path(out).write_bytes(base64.b64decode(found["png"]))
+    return {"size": found["size"], "most": found["most"], "changed": found["changed"], "places": found["places"],
+            "parts": [{"box": box, "same": p["n"] <= 3, "changed": p["n"] / (box[2] * box[3]), "most": p["most"]} for box, p in zip(boxes, found["parts"])]}
+
+
+def print_same(report):
+    for part in report["parts"]:
+        box = ",".join(map(str, part["box"]))
+        print(f"same {box}" if part["same"] else f"CHANGED {box}  {max(.1, part['changed'] * 100):.1f}% of it")
+    if not report["places"]:
+        print(f"Nothing else is different, or only by a shade nobody could see ({report['most']} of 255)" if report["parts"]
+              else f"The two are the same, or only a shade nobody could see apart ({report['most']} of 255)")
+    else:
+        print(f"{report['changed'] * 100:.1f}% of the picture is different, in {len(report['places'])} place{'s' * (len(report['places']) > 1)}:")
+        for place in report["places"][:12]:
+            print("  " + ",".join(map(str, place)))
+        if len(report["places"]) > 12:
+            print(f"  … and {len(report['places']) - 12} smaller ones")
+    return 0 if all(p["same"] for p in report["parts"]) else 1
+
+
+# ---------------------------------------------------------------- boards
+
+def boards(browser, pictures, out, cover=None, page="#ffffff"):
+    """A portfolio page the way people meet it: one window at a time, or on a phone, after they've seen the cover."""
+    (win_w, win_h), shown, phone = PORTFOLIO["window"], PORTFOLIO["shown"], PORTFOLIO["phone"]
+    urls, out = [browser.url_for(p) for p in pictures], pathlib.Path(out)
+    cover_url = browser.url_for(cover) if cover else None
+    tab = Tab(browser, None, 300, 200)
+    try:                                   # how big each one is, and what colour it is round its edge
+        frame = tab.call("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        tab.call("Page.setDocumentContent", {"frameId": frame, "html": "<!doctype html><body style='margin:0'>" + "".join(f"<img src='{u}' style='display:block'>" for u in urls + [cover_url] * bool(cover))})
+        sizes = tab.js("Promise.all([...document.images].map(i => i.decode().then(() => [i.naturalWidth, i.naturalHeight], () => null)))")
+        for path, size in zip([*pictures, cover], sizes):
+            if not size:
+                raise EyeError(f"{path} won't open as a picture")
+        tab.js("document.querySelectorAll('img').forEach(i => { i.style.width = '240px'; i.style.height = '150px' })")
+        edges = []
+        for i in range(len(urls)):
+            spots = stamp(browser, tab.shot(clip=(0, i * 150, 240, 150)))
+            rim = [c for n, c in enumerate(spots) if n % 120 in (1, 2, 117, 118) or n // 120 in (1, 2, 72, 73)]
+            edges.append(tuple(sorted(c[k] for c in rim)[len(rim) // 2] for k in range(3)))
+    finally:
+        tab.close()
+    findings, names = [], [pathlib.Path(p).stem for p in pictures]
+
+    def add(level, rule, what, where=""):
+        findings.append({"level": level, "rule": rule, "what": what, "where": where, "width": None})
+    heights = [round(shown * h / w) for w, h in sizes[:len(urls)]]
+    for i, (name, tall) in enumerate(zip(names, heights)):
+        room = win_h - (PORTFOLIO["first"] if i == 0 else 0)
+        if tall > win_h:
+            add("fix", "fit", f"{tall}px tall where a laptop shows {win_h}: nobody sees all of it at once", name)
+        elif tall > room:
+            add("look", "first", f"the site's own bar takes {PORTFOLIO['first']}px, so the foot of this one starts out of sight", name)
+        if sizes[i][0] < 2 * shown:
+            add("look", "soft", f"{sizes[i][0]}px wide. Sharp screens want {2 * shown} or more", name)
+        if i and math.dist(edges[i], edges[i - 1]) < 60:
+            add("look", "alike", "the same colour as the one above it, so two boards read as one", name)
+    windows = (sum(heights) + PORTFOLIO["first"]) / win_h
+    if windows > PORTFOLIO["windows"]:
+        add("look", "long", f"{len(urls)} boards, {windows:.0f} windows of scrolling. Most people leave before that: say it in fewer")
+    if cover:
+        w, h = sizes[-1]
+        if not 1.2 <= w / h <= 1.4:
+            add("look", "cover", f"{w} x {h}. Covers are about 4 wide and 3 high, so this one gets cropped")
+        if w < 2 * PORTFOLIO["covers"][0]:
+            add("look", "cover", f"{w}px wide. Sharp screens want {2 * PORTFOLIO['covers'][0]} or more")
+
+    out.mkdir(parents=True, exist_ok=True)
+    half, files = .5, []
+
+    def window(i):
+        tall, top = heights[i], PORTFOLIO["first"] if i == 0 else max(0, (win_h - heights[i]) / 2)
+        cut = max(0, tall + top - win_h)
+        bar = f"<div style='height:{68 * half}px;background:#fff;border-bottom:1px solid #ddd'></div>" if i == 0 else ""
+        end = f"<div style='position:absolute;left:0;right:0;bottom:0;border-bottom:6px dashed #e6143c;text-align:right;color:#e6143c;padding:4px 12px;background:#fffc'>{cut:.0f}px more, out of sight</div>" if cut else ""
+        return (f"<div><div style='margin-bottom:8px'>{names[i]}</div><div style='position:relative;width:{win_w * half}px;height:{win_h * half}px;overflow:hidden;background:{page}'>{bar}"
+                f"<img src='{urls[i]}' style='position:absolute;left:{(win_w - shown) / 2 * half}px;top:{top * half}px;width:{shown * half}px'>{end}</div></div>")
+    compose(browser, f"<div style='display:grid;grid-template-columns:repeat(2,{win_w * half}px);gap:24px 16px'>{''.join(map(window, range(len(urls))))}</div>", int(win_w * half * 2 + 48), out / "laptop.png")
+    files.append(str(out / "laptop.png"))
+    columns = max(1, math.ceil(sum(phone * h / w for w, h in sizes[:len(urls)]) / 1500))
+    compose(browser, f"<div style='columns:{columns} {phone}px;column-gap:16px;width:{columns * phone + (columns - 1) * 16}px'>" + "".join(f"<img src='{u}' style='width:{phone}px;margin-bottom:8px;break-inside:avoid'>" for u in urls) + "</div>",
+            columns * phone + (columns - 1) * 16 + 32, out / "phone.png")
+    files.append(str(out / "phone.png"))
+    if cover:
+        rows = "".join("<div style='display:flex;gap:12px;margin-bottom:20px'>" + "".join(
+            f"<div style='width:{w}px;height:{round(w * 158 / 202)}px;overflow:hidden;background:{colour}'>" + (f"<img src='{cover_url}' style='width:100%;height:100%;object-fit:cover'>" if n == 1 else "") + "</div>"
+            for n, colour in enumerate(("#c9c4ba", "#fff", "#3a4048"))) + "</div>" for w in PORTFOLIO["covers"])
+        compose(browser, f"<div style='background:#fff;padding:16px 16px 0'>{rows}</div>", 3 * PORTFOLIO["covers"][0] + 24 + 64, out / "cover.png")
+        files.append(str(out / "cover.png"))
+    return {"findings": findings, "files": files, "windows": windows}
+
+
+def print_boards(report):
+    print(f"{report['windows']:.1f} windows of scrolling on a laptop")
+    code = print_findings(report["findings"])
+    says = {"laptop": "each one can be taken in at a glance, and no two show the same thing in the same way",
+            "phone": "you can read every caption at this size", "cover": "you can tell what it is at the smallest size, next to others"}
+    print("\nNow look at these. The list above can't see whether it's any good:")
+    for file in report["files"]:
+        print(f"  {file}\n    {says[pathlib.Path(file).stem]}")
+    return code
+
+
 # ---------------------------------------------------------------- keep
 
 def inventory(browser, page):
@@ -1119,6 +1311,14 @@ def _widths(text):
         raise argparse.ArgumentTypeError("write widths like 1440,820,390")
 
 
+def _box(text):
+    try:
+        x, y, w, h = (round(float(v)) for v in text.split(","))
+        return x, y, w, h
+    except ValueError:
+        raise argparse.ArgumentTypeError("write a box like 120,80,400,300: left, top, width, height")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1152,6 +1352,16 @@ def main(argv=None):
     p.add_argument("before")
     p.add_argument("after")
     p.add_argument("--out", required=True)
+    p = sub.add_parser("same")
+    p.add_argument("before")
+    p.add_argument("after")
+    p.add_argument("--box", action="append", type=_box, default=[], help="a part that had to stay the same: left,top,width,height; repeatable")
+    p.add_argument("--out", help="save a picture that shows where")
+    p = sub.add_parser("boards")
+    p.add_argument("pictures", nargs="+")
+    p.add_argument("--out", required=True)
+    p.add_argument("--cover")
+    p.add_argument("--page", default="#ffffff", help="the page's own background")
     for command in (sub.choices["look"], sub.choices["measure"], *keep.choices.values()):
         command.add_argument("--do", help="JavaScript to run first, to reach a state behind a click; await works")
     args = parser.parse_args(argv)
@@ -1170,6 +1380,10 @@ def main(argv=None):
                 return print_report(report)
             if args.command == "try":
                 return print_tried(try_it(browser, args.page, args.out))
+            if args.command == "same":
+                return print_same(same(browser, args.before, args.after, args.box, args.out))
+            if args.command == "boards":
+                return print_boards(boards(browser, args.pictures, args.out, args.cover, args.page))
             if args.command == "compare":
                 compare(browser, args.before, args.after, args.out)
                 print(args.out)

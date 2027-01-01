@@ -1,6 +1,6 @@
 ---
 name: medium-first-design
-description: Use when designing or improving anything people look at - a website, landing page, portfolio, web app, dashboard, phone app, poster, flyer, menu, Instagram post, carousel, story, thumbnail, slide deck, email, sign or packaging - as code, as a picture or in Figma (mock-ups, prototypes, design systems). Also use when someone has an existing site, page, app or design and wants it enhanced, redesigned, restyled, modernised, polished or made to look better, says it looks generic, boring, dated, templated or AI-made, comes back with notes on a version they've seen ("go back to the last one", "play around with the button"), sends inspiration pictures or a mood board and wants something in that spirit, wants pixel art, an animated opening, a scroll-driven scene or a page that plays like a game, or wants something wild, crazy, unforgettable or award-level like the sites on Awwwards, even if they never say "design".
+description: Use when designing or improving anything people look at - a website, landing page, portfolio, web app, dashboard, phone app, poster, flyer, menu, Instagram post, carousel, story, thumbnail, slide deck, email, sign or packaging, a Behance or Dribbble project, case study or app store pictures - as code, as a picture or in Figma (mock-ups, prototypes, design systems). Also use when someone has an existing site, page, app or design and wants it enhanced, redesigned, restyled, modernised, polished or made to look better, says it looks generic, boring, dated, templated or AI-made, comes back with notes on a version they've seen ("go back to the last one", "it's too big"), sends inspiration pictures or a mood board and wants something in that spirit, wants pixel art, an animated opening, a scroll-driven scene or a page that plays like a game, or wants something wild, crazy, unforgettable or award-level like the sites on Awwwards, even if they never say "design".
 ---
 
 # Medium-first design
@@ -39,16 +39,18 @@ They've said "quick", "just something for tonight" or "a few options"? That's qu
 | Social | feed posts, carousels, stories, thumbnails | `references/media/social.md` |
 | Slides | talks, pitch decks, decks sent to be read | `references/media/slides.md` |
 | Email | newsletters, invitations, receipts, announcements | `references/media/email.md` |
+| Showcase | finished work shown to others: a Behance or Dribbble project, a case study, app store pictures | `references/media/showcase.md` |
 | Anything else | signs, packaging, merch, reports, video titles, big screens | `references/media/other.md` |
 
 Read the one file for your medium. Read `references/craft.md` at step 4. Leave the rest closed.
 
-**Four things change how you work, whatever the medium:**
+**Five things change how you work, whatever the medium:**
 
 - **They want it wild** ("crazy", "award-level", "like Awwwards", "nobody's seen this before"): read `references/wild.md` before step 2. Its prompt takes the place of steps 2 and 3, and it adds a jury to step 6.
 - **They want it in Figma** (a file, a prototype, a design system): read `references/figma.md` before step 4. Its checks take the place of `eye.py` in step 6.
 - **It's made of dots you can see** (pixel art, a game screen, an LED sign, cross-stitch): read `references/pixels.md` before step 4.
 - **It opens, zooms or plays** (an intro, a camera that follows the scroll, a place to walk round, a game): read `references/play.md` before step 5.
+- **It has to shout round something that can't change** (screens on a board, a photo on a cover, a product on a box): read `references/printed.md` before step 4.
 
 **A page can hold two media.** A shop's home page is a website and its checkout is a product. Use each file for its own part.
 
@@ -120,6 +122,7 @@ python3 <skill folder>/scripts/eye.py try <page> --out <folder>
 - `look` saves the first screen, the whole page in readable slices, and an overview with a blurred copy beside it. For posters, posts and slides add `--size 1080x1350` and mark each canvas with `data-canvas`; it also saves them at thumbnail size.
 - `measure` lists what's wrong (**FIX**), what to check by eye (**LOOK**) and which **default looks** are present. It counts; it can't judge. A headline running across its own drawing measures clean.
 - `try` is for a page that moves, opens or can be played. It uses the page the way a visitor would, lists what stopped working, and saves the opening, ten stops on the way down, and seven window shapes. `references/play.md` says how to read them.
+- `boards` puts the pictures of a showcase in the window they'll be seen in, and `same` proves that a part you had to leave alone is still the same.
 - Add `--do "document.querySelector('#menu').click()"` to `look` or `measure` to reach a state behind a click, and `--dark` if the design has a dark mode.
 
 **Then use it.** If anything can be pressed, press it: every control, in the wrong order, and the whole thing once by keyboard alone, there and back. Bugs in the signature never show in a picture.
@@ -162,7 +165,7 @@ Colours, type and voice stay the same. Almost nothing else does.
 
 ## Where it runs
 
-- **Claude Code, or anywhere with a terminal:** `eye.py` needs Python 3.8+ and Chrome, Chromium, Edge or Brave. It installs nothing. It works on files and on URLs, including a local dev server. `poster.py` needs the same, and the internet for its typefaces.
+- **Claude Code, or anywhere with a terminal:** `eye.py` needs Python 3.8+ and Chrome, Chromium, Edge or Brave. It installs nothing. It works on files and on URLs, including a local dev server. `poster.py` and `piece.py` need the same, and the internet for typefaces and drawings.
 - **Figma:** needs Figma's own connector, with the user signed in.
 - **A chat with no terminal:** for quick posters, give them `scripts/poster.html`. They open it in their own browser.
 - **claude.ai:** try `eye.py` once. If there's no browser there, go through the numbers in the medium's file by reading your code, and tell the user plainly that you haven't seen it rendered.
@@ -184,5 +187,7 @@ Colours, type and voice stay the same. Almost nothing else does.
 | Answering "it looks AI" with a new style | Take out the few things that give it away and keep the rest, as in `rounds.md` |
 | Fixing what they named and changing what they liked | Write down every wish first, and what's locked |
 | Judging something that moves from stills | `eye.py try`, then play it |
+| Showing finished work at full size, screen after screen | All of it in one window first, as in `showcase.md` |
+| A loud picture behind the thing, doing nothing | An object that holds it or carries it, as in `printed.md` |
 | Removing defaults and stopping there | That gives you a tidy blank. The idea is what makes it good |
 | Enhancing by adding effects | Fix reading, spacing and order first, as in `enhance.md` |

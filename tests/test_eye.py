@@ -445,5 +445,105 @@ class CommandLine(Base):
         self.assertNotIn("Traceback", done.stderr)
 
 
+
+def png(path, w, h, at):
+    """A picture made here: at(x, y) gives the red, green and blue of each dot."""
+    raw = b"".join(b"\0" + b"".join(bytes(at(x, y)) for x in range(w)) for y in range(h))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(d)) + n + d + struct.pack(">I", zlib.crc32(n + d)) for n, d in (
+        (b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress(raw, 1)), (b"IEND", b""))))
+    return str(path)
+
+
+class Same(Base):
+    """What was agreed stays as it was, and here's the proof."""
+    def setUp(self):
+        super().setUp()
+        def drawn(moved, noise=0):
+            return lambda x, y: (250, 80, 40) if moved <= x < moved + 60 and 40 <= y < 100 else (30, 60 + noise, 160 + (x + y) % 40)
+        self.before = png(self.tmp / "before.png", 400, 200, drawn(300))
+        self.after = png(self.tmp / "after.png", 400, 200, drawn(240))
+        self.almost = png(self.tmp / "almost.png", 400, 200, drawn(300, noise=3))
+
+    def test_a_locked_part_that_stayed(self):
+        report = eye.same(BROWSER, self.before, self.after, [(20, 20, 150, 150)])
+        self.assertEqual([p["same"] for p in report["parts"]], [True])
+
+    def test_a_locked_part_that_moved(self):
+        report = eye.same(BROWSER, self.before, self.after, [(20, 20, 150, 150), (220, 20, 160, 100)])
+        self.assertEqual([p["same"] for p in report["parts"]], [True, False])
+        self.assertGreater(report["parts"][1]["changed"], .2)
+
+    def test_it_finds_what_changed_without_being_told_where(self):
+        (x, y, w, h), = eye.same(BROWSER, self.before, self.after)["places"]
+        self.assertTrue(200 <= x <= 240 and 20 <= y <= 40 and 355 <= x + w <= 400 and 100 <= y + h <= 125, (x, y, w, h))
+
+    def test_a_shade_nobody_could_see_is_the_same(self):
+        report = eye.same(BROWSER, self.before, self.almost)
+        self.assertEqual(report["places"], [])
+        self.assertAlmostEqual(report["most"], 3, delta=1)
+
+    def test_the_command(self):
+        def run(*args):
+            return subprocess.run([sys.executable, str(SCRIPTS / "eye.py"), "same", *args], capture_output=True, text=True)
+        small = png(self.tmp / "small.png", 200, 100, lambda x, y: (0, 0, 0))
+        together_ = [run(self.before, self.after, "--box", "20,20,150,150"), run(self.before, self.after, "--box", "220,20,160,100", "--out", str(self.tmp / "where.png")), run(self.before, small), run(self.before, self.after, "--box", "350,20,160,100")]
+        self.assertEqual([r.returncode for r in together_], [0, 1, 2, 2], [r.stdout + r.stderr for r in together_])
+        self.assertIn("CHANGED 220,20,160,100", together_[1].stdout)
+        self.assertEqual(png_size(self.tmp / "where.png"), (400, 200))
+        self.assertIn("400 x 200 and 200 x 100", together_[2].stderr)
+        self.assertIn("isn't all on the picture", together_[3].stderr)
+
+
+class Boards(Base):
+    """A portfolio page is met one window at a time."""
+    def setUp(self):
+        super().setUp()
+        def flat(r, g, b):
+            return lambda x, y: (r, g, b)
+        self.gold, self.blue = (png(self.tmp / f"{n}.png", 280, 157, flat(*c)) for n, c in (("1-gold", (246, 198, 60)), ("2-blue", (37, 99, 210))))
+        self.blue2 = png(self.tmp / "3-blue.png", 280, 157, flat(40, 105, 214))
+        self.tall = png(self.tmp / "4-tall.png", 280, 400, flat(20, 20, 20))
+        self.cover = png(self.tmp / "cover.png", 162, 126, flat(246, 198, 60))
+
+    def rules(self, report, level):
+        return {f["rule"] for f in report["findings"] if f["level"] == level}
+
+    def test_boards_that_fit_and_one_that_has_to_be_scrolled(self):
+        report = eye.boards(BROWSER, [self.gold, self.blue], self.tmp / "out", self.cover)
+        self.assertEqual(self.rules(report, "fix"), set())
+        self.assertEqual({p.name for p in (self.tmp / "out").iterdir()}, {"laptop.png", "phone.png", "cover.png"})
+        self.assertIn("fit", self.rules(eye.boards(BROWSER, [self.gold, self.tall], self.tmp / "two"), "fix"))
+
+    def test_two_neighbours_on_the_same_colour(self):
+        self.assertIn("alike", self.rules(eye.boards(BROWSER, [self.gold, self.blue, self.blue2], self.tmp / "out"), "look"))
+        self.assertNotIn("alike", self.rules(eye.boards(BROWSER, [self.blue, self.gold, self.blue2], self.tmp / "out"), "look"))
+
+    def test_too_small_for_a_sharp_screen(self):
+        self.assertIn("soft", self.rules(eye.boards(BROWSER, [self.gold], self.tmp / "out"), "look"))
+
+    def test_a_page_that_goes_on_and_on(self):
+        self.assertIn("long", self.rules(eye.boards(BROWSER, [self.gold, self.blue] * 6, self.tmp / "out"), "look"))
+
+
+class Stuck(Base):
+    """With the display asleep, Chrome starts and then never draws."""
+    def test_it_starts_again_without_the_graphics_card(self):
+        with mock.patch.object(eye.Browser, "_draws", side_effect=[False, True]), eye.Browser() as browser:
+            self.assertIn("--disable-gpu", browser.proc.args)
+            with browser.open(self.page("<p>hi</p>"), 400, 300) as tab:
+                self.assertGreater(len(tab.shot()), 500)
+
+    def test_the_first_try_has_a_time_limit(self):
+        with eye.Browser() as browser, mock.patch.object(eye, "FIRST_PICTURE", .001):
+            self.assertFalse(browser._draws())
+
+    def test_one_that_stops_answering_says_so(self):
+        with eye.Browser() as browser:
+            tab = eye.Tab(browser, None, 300, 200)
+            browser.ws.sock.settimeout(.3)
+            with self.assertRaisesRegex(eye.EyeError, "stopped answering"):
+                tab.js("new Promise(() => 0)")
+
+
 if __name__ == "__main__":
     unittest.main()
