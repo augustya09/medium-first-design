@@ -20,7 +20,7 @@ To check it the way Claude does:
 python3 ../skill/medium-first-design/scripts/eye.py try late/index.html --out late-pictures
 ```
 
-**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), the three quick posters, the night market, and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
+**`pictures.py`** takes the still pictures fresh from the pages they show: the website before and after, the three answers to one question (`taste/how-full.html`), the three quick posters, the tool shed's boards, the night market, and the poster, carousel, slides and email. The piano workshop's pages are in [`tests/sites/`](../tests/sites). It's a made-up business.
 
 ```bash
 python3 pictures.py
@@ -30,6 +30,18 @@ python3 pictures.py
 
 ```bash
 python3 ../skill/medium-first-design/scripts/poster.py quick/bread.json --out bread --sheet story,post
+```
+
+**`shed/`** is a portfolio page for an app: Shedful, one tool shed for a whole street. The app is made up. `screens.html` is its five screens. `pieces.json` and `cover.json` say which objects to print, and `boards.html` lays the screens over them. To make the cover and the four boards:
+
+```bash
+python3 shed/make.py
+```
+
+To see them the way people will meet them, in a laptop's window, on a phone, and as a cover among other covers:
+
+```bash
+python3 ../skill/medium-first-design/scripts/eye.py boards shed/boards/all.png shed/boards/hold.png shed/boards/home.png shed/boards/lend.png --cover shed/boards/cover.png --page "#0d0b08" --out shed/seen
 ```
 
 **`laws/`** draws the ten laws in `laws.js` and lights them with one sun:

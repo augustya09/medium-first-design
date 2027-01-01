@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1240"><g fill="#fff" stroke="#000" stroke-width="16" stroke-linejoin="round">
+<rect x="980" y="912" width="500" height="86"/><path d="M1000 912L1012 998M1034 912L1046 998M1068 912L1080 998M1102 912L1114 998M1136 912L1148 998M1170 912L1182 998M1204 912L1216 998M1238 912L1250 998M1272 912L1284 998M1306 912L1318 998M1340 912L1352 998M1374 912L1386 998M1408 912L1420 998M1442 912L1454 998" fill="none" stroke-width="12"/>
+<path d="M20 1060V270Q20 20 270 20H1080Q1330 20 1330 270V1060H1110V310Q1110 220 1020 220H330Q240 220 240 310V850H370V1060Z"/>
+<rect x="1080" y="825" width="290" height="260" rx="34"/>
+<g fill="#2456c8"><rect x="362" y="815" width="40" height="280" rx="10"/><rect x="938" y="830" width="48" height="250" rx="14"/><rect x="1455" y="690" width="56" height="530" rx="20"/></g></g></svg>

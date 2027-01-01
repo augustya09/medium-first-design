@@ -54,10 +54,11 @@ Claude checks its own work by taking pictures of it. For that it needs Python 3.
 | "Make it in Figma, and make it wild" | builds a file with a phone version and a prototype you can click |
 | "It still looks AI" | finds the few things that give it away, and leaves the rest alone |
 | "Keep that one, but play around with the button" | makes three or four versions where only the button changes |
+| "Put our app on Behance" | shows all of it in one window, then makes a few loud boards from its best parts |
 | "Quick posters for our bread swap" | asks everything in one message, then draws three different ones in a few minutes |
 | "Just go" | skips the questions |
 
-It covers websites, apps and dashboards, phone screens, print, social posts, slides, email, and anything else people look at.
+It covers websites, apps and dashboards, phone screens, portfolio pages, print, social posts, slides, email, and anything else people look at.
 
 ## It asks first, then gets on with it
 
@@ -122,6 +123,14 @@ The poster shows the strings at actual size. The carousel sends you looking for 
 
 ![A tall golden poster headed Actual size, three carousel cards with piano strings running across them, two slides with sound waves, and a short email](examples/one-idea.webp)
 
+### An app, ready for your portfolio
+
+A portfolio page is met one window at a time, by someone who's already scrolling. So the first board holds the whole app at once, with nothing to zoom into. Each board after that takes one good part and turns it up: one object, one colour, one short line.
+
+![A cover and four boards for an app that shares tools. The cover is a brass padlock with the name Shedful pressed into it. Then come all five screens between the rungs of a yellow ladder, a phone held in a clamp, three phones on a giant magnet, and a phone beside an orange hammer](examples/shed/boards.webp)
+
+Your screens go in exactly as they are, and the skill's own checker proves that they didn't change from one version to the next. Everything round them comes from the poster tool. It can also [print one object at a time](skill/medium-first-design/scripts/piece.py), for a slide or a page that you lay out yourself.
+
 ### A page that opens, moves and fills up
 
 That night market again, built, with C as the answer. You arrive to one lit stall, and scrolling is the evening:
@@ -146,7 +155,7 @@ That's a Figma file, with a phone version, a prototype and notes for the develop
 
 ![Ten square pictures under one low sun: sunflower seeds, an island in layers, sand on a singing plate, cracked mud, iron filings round a magnet, a branching river, sagging flags, a record, the moon through a month, and denim](examples/laws/sheet.jpg)
 
-The piano workshop, the bread swap and the night market are made up. The sundial page is an unofficial concept, and has no connection to the monument.
+The piano workshop, the bread swap, the tool shed and the night market are made up. The sundial page is an unofficial concept, and has no connection to the monument.
 
 ## What's inside
 
@@ -166,12 +175,14 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 | [`references/media/`](skill/medium-first-design/references/media) | One guide for each medium: how it's met, what only it can do, sizes, how to test it |
 | [`references/craft.md`](skill/medium-first-design/references/craft.md) | Type, colour, space, pictures, motion, words, and the default looks to avoid |
 | [`references/wild.md`](skill/medium-first-design/references/wild.md) | The harder brief: twelve lines, how to follow each one, and how to score the result honestly |
+| [`references/printed.md`](skill/medium-first-design/references/printed.md) | One giant printed object round something that mustn't change: how to choose it, print it, and set words on it |
 | [`references/figma.md`](skill/medium-first-design/references/figma.md) | Figma as a studio: how to lay out the file, tricks that have been run, prototypes, checking |
 | [`references/pixels.md`](skill/medium-first-design/references/pixels.md) | Pixel art and anything else made of dots: one grid, the fonts that fit it, crowds, letters from a kit |
 | [`references/play.md`](skill/medium-first-design/references/play.md) | Pages with an opening, a camera or a game in them, and how the show stays out of the way |
-| [`scripts/eye.py`](skill/medium-first-design/scripts/eye.py) | Takes pictures of a page, measures it, uses it like a visitor, compares before with after, and checks that nothing went missing |
+| [`scripts/eye.py`](skill/medium-first-design/scripts/eye.py) | Takes pictures of a page, measures it, uses it like a visitor, shows a portfolio page one window at a time, compares before with after, and checks that nothing went missing |
 | [`scripts/poster.html`](skill/medium-first-design/scripts/poster.html) | The poster page. One file that asks, draws and saves, with any AI chat |
-| [`scripts/poster.py`](skill/medium-first-design/scripts/poster.py) and [`poster.js`](skill/medium-first-design/scripts/poster.js) | What draws the quick posters: seven ways to print a picture, and five ways to fit words round it |
+| [`scripts/poster.py`](skill/medium-first-design/scripts/poster.py) and [`poster.js`](skill/medium-first-design/scripts/poster.js) | What draws the quick posters: eight ways to print a picture, and five ways to fit words round it |
+| [`scripts/piece.py`](skill/medium-first-design/scripts/piece.py) | Prints one object at a time with nothing behind it, or the shadow under a phone, for a board you lay out yourself |
 | [`scripts/dots.js`](skill/medium-first-design/scripts/dots.js) | Turns typed-in dots into clean shapes, for a page or for Figma |
 | [`scripts/laws.js`](skill/medium-first-design/scripts/laws.js) and [`draw.js`](skill/medium-first-design/scripts/draw.js) | Growth, sound, gravity, wind, weaving, the moon and more, as exact shapes |
 | [`scripts/relief.py`](skill/medium-first-design/scripts/relief.py) | Gives those shapes a height and photographs them under a real sun. It lit the title of this page |
@@ -183,7 +194,7 @@ Everything is in [`skill/medium-first-design`](skill/medium-first-design). Claud
 
 - The opening, with the pictures and questions, has been run once with somebody's real pictures.
 - The Figma and wild guides have made two pieces: the sundial, and a college festival's landing page. Claude made both in the session that wrote the guides.
-- The three newest guides, on rounds of changes, dot art and pages that move, come from that landing page. No fresh session has worked from them yet.
+- The guides on rounds of changes, dot art and pages that move come from that landing page. The two on portfolio pages and big printed objects come from one real app's page, made over three rounds. No fresh session has worked from any of them yet.
 - The guides for phone apps, signs and packaging haven't been used on a real job.
 - The skill hasn't been run on claude.ai, in Codex or in Antigravity.
 - Quick posters have only been drawn from what Claude's larger models wrote. No free AI chat has been tried yet.
@@ -210,7 +221,7 @@ These shaped the ideas. No text or code was copied.
 - [Clearleft](https://clearleft.com/posts/20-second-gut-tests) and [Brad Frost](https://bradfrost.com/blog/post/establishing-design-direction/) on the 20-second gut test: show people things, then talk about the best and the worst.
 - [Chan and others, 2011](https://edrl.engr.wisc.edu/wp-content/uploads/sites/142/2022/02/2011-jmd-distancecommonness.pdf): examples from far-off fields lead to more original ideas. That's why the skill asks for record sleeves and rooms, and not only websites.
 
-The title is set in Big Shoulders Display by Patric King, under the SIL Open Font License. The quick posters start from the drawings in [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) by Google, under the same licence, and load their typefaces from Google Fonts.
+The title is set in Big Shoulders Display by Patric King, under the SIL Open Font License. The quick posters and the big printed objects start from the drawings in [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) by Google, under the same licence, and load their typefaces from Google Fonts.
 
 ## Licence
 

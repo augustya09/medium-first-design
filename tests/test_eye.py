@@ -5,10 +5,12 @@ Run: python3 -m unittest discover -s tests
 import json
 import os
 import pathlib
+import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zlib
 import unittest
 from unittest import mock
@@ -232,6 +234,17 @@ class Fresh(Base):
             os.utime(path, (1_700_000_000, 1_700_000_000))
             self.assertEqual(eye.measure(BROWSER, path, "website")["facts"]["sizes"][0][0], size)
 
+    def test_it_finds_an_address_as_fast_as_the_computer_does(self):
+        """Chrome has a way of its own to look up addresses. On some connections it waits 3 seconds for every one before it asks the computer."""
+        host = "fonts.googleapis.com"
+        start = time.time()
+        socket.getaddrinfo(host, 443)
+        computer = (time.time() - start) * 1000
+        with eye.Browser() as browser:  # a new one, which hasn't been there yet
+            tab = eye.Tab(browser, None, 200, 200)
+            looked = tab.js(f"fetch('https://{host}/css2?family=Archivo').then(r => r.text()).then(async () => {{ let e; while (!(e = performance.getEntriesByType('resource')[0])) await new Promise(r => setTimeout(r, 20)); return e.domainLookupEnd - e.domainLookupStart }})")
+        self.assertLess(looked, computer + 1500)
+
 
 class Compare(Base):
     def picture(self, folder, name, w, h):
@@ -275,6 +288,11 @@ class MeasureMedium(Base):
                 "<p style='position:absolute;left:900px;top:20px;font-size:60px;white-space:nowrap;margin:0'>runs off the edge</p></div>")
         r = self.measure(body, "social", size=(1080, 1080))
         self.assertIn("off-canvas", self.rules(r, "fix"))
+
+    def test_a_line_that_runs_into_the_next_canvas_counts_once(self):
+        r = self.measure("<body style='margin:0;display:flex'>" + "".join(f"<div data-canvas style='flex:none;width:300px;height:300px;background:#fff'>{words}</div>" for words in (
+            "<p style='font:700 40px Arial;white-space:nowrap;margin:100px 0 0 120px'>much too long</p>", "<p style='font:700 40px Arial;margin:200px 0 0 20px'>fits</p>")), medium="social")
+        self.assertEqual([f["where"] for f in r["findings"] if f["rule"] == "off-canvas"], ["canvas 1"])
 
     def test_story_safe_zone(self):
         body = ("<div data-canvas style='position:relative;width:1080px;height:1920px'>"

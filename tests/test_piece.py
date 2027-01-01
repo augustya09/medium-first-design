@@ -15,6 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skill" / "medium-first-design" / "scripts"
 sys.path[:0] = [str(SCRIPTS)]
 import eye  # noqa: E402
+import piece as tool  # noqa: E402
 
 INKS = {"paper": "#f6c63c", "dark": "#0b0a08", "light": "#fff1ce", "spot": "#4a5bc9"}
 STYLES = ["carved", "banknote", "chrome", "dots", "lines", "blocks", "pop", "words"]
@@ -24,6 +25,7 @@ KETTLE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g stro
 PHONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 200"><rect x="3" y="3" width="94" height="194" rx="16" fill="#fff" stroke="#000" stroke-width="4"/></svg>'
 LADDER = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g stroke="#000" stroke-width="2" fill="#fff"><path d="M20 20H28V80H20ZM46 20H54V80H46ZM72 20H80V80H72Z"/>'
           '<rect x="5" y="12" width="90" height="12"/><rect x="5" y="76" width="90" height="12"/></g></svg>')
+BAND = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 40"><rect x="2" y="2" width="296" height="36" fill="#ffd400" stroke="#000" stroke-width="2"/></svg>'
 RING = "data:image/svg+xml;base64," + base64.b64encode(b'<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800"><circle cx="700" cy="400" r="200" fill="none" stroke="#fff" stroke-width="44"/></svg>').decode()
 ON_RING = [[.5 + 200 / 1400 * math.cos(a / 30 * 2 * math.pi), .5 + 200 / 800 * math.sin(a / 30 * 2 * math.pi)] for a in range(30)]
 IN_RING = [[.5 + x / 1400, .5 + y / 800] for x in range(-60, 61, 6) for y in range(-60, 61, 6)]
@@ -33,9 +35,10 @@ NIGHT = {"paper": "#0f0e0d", "dark": "#0b0a08", "light": "#ffe9b8", "spot": "#ff
 LOOK = """(async () => {
   const o = %s, m = await poster.piece(o), c = m.canvas, W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, b = [W, H, 0, 0]; let solid = 0, ghost = 0, slivers = 0, flips = 0; const sum = [0, 0, 0]; let tinted = 0
   for (let y = 0; y < H; y++) { let last = -1, was = 0; for (let x = 0; x < W; x++) { const a = d[(y * W + x) * 4 + 3]; if (was !== (a > 127)) { flips++; was = a > 127 } if (a > 127) { solid++; if (d[(y * W + x) * 4 + 2] > d[(y * W + x) * 4] + 60) tinted++; for (let k = 0; k < 3; k++) sum[k] += d[(y * W + x) * 4 + k]; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x + 1); b[3] = Math.max(b[3], y + 1); if (last >= 0 && x - last > 1 && x - last < 9) slivers++; last = x } else if (a > 2) ghost++ } }
+  const strip = (from, to) => { const s = [0, 0, 0, 0], down = o.ends === 'down'; let n = 0; for (let i = from; i < to; i++) for (let j = 0; j < (down ? W : H); j++, n++) { const q = (down ? i * W + j : j * W + i) * 4, a = d[q + 3] / 255; for (let k = 0; k < 3; k++) s[k] += d[q + k] * a; s[3] += d[q + 3] } return s.map(v => v / n) }, long = o.ends === 'down' ? H : W
   const low = xs => xs.map(q => { const x = q * W | 0; for (let y = H - 1; y >= 0; y--) if (d[(y * W + x) * 4 + 3] > 127) return y / H; return 0 })
   const g = m.ground && m.ground.getContext('2d').getImageData(0, 0, W, H).data; let holes = 0; if (g) for (let i = 3; i < g.length; i += 4) if (g[i] < 255) holes++
-  return { size: [W, H], box: b.map((v, i) => v / (i %% 2 ? H : W)), solid: solid / W / H, mean: sum.map(v => Math.round(v / solid)), ghost: ghost / Math.max(1, solid), slivers, flips, tinted, corner: d[3], low: low(o.probe || []), at: (o.see || []).map(([x, y]) => [...d.slice(((y * H | 0) * W + (x * W | 0)) * 4, ((y * H | 0) * W + (x * W | 0)) * 4 + 4)]), ground: m.ground ? [m.ground.width, m.ground.height, holes] : null, notes: m.notes }
+  return { size: [W, H], box: b.map((v, i) => v / (i %% 2 ? H : W)), solid: solid / W / H, mean: sum.map(v => Math.round(v / solid)), ghost: ghost / Math.max(1, solid), slivers, flips, tinted, corner: d[3], ends: o.ends ? [strip(0, 16), strip(long / 2 - 40, long / 2 + 40), strip(long - 16, long)] : null, low: low(o.probe || []), at: (o.see || []).map(([x, y]) => [...d.slice(((y * H | 0) * W + (x * W | 0)) * 4, ((y * H | 0) * W + (x * W | 0)) * 4 + 4)]), ground: m.ground ? [m.ground.width, m.ground.height, holes] : null, notes: m.notes }
 })()"""
 
 
@@ -76,6 +79,8 @@ class Printed(unittest.TestCase):
         "plain drawing": {"size": [1000, 1000], "picture": {"drawing": LADDER}, "draw": "carved", "at": {"tall": .8}, "shadow": False},
         **{f"phone at {t}": {"size": [1000, 1000], "picture": {"drawing": PHONE}, "draw": "chrome", "at": {"x": .5, "y": .5, "tall": .6, "turn": t}, "shadow": False} for t in (0, 30)},
         "shadow": {"size": [1000, 1000], "picture": {"drawing": PHONE}, "draw": "shadow", "at": {"x": .4, "y": .4, "tall": .5}},
+        **{f"{style} band {way}": {"size": [900, 900], "picture": {"drawing": BAND}, "draw": style, "at": {"wide": 1.6, "turn": turn}, "ends": way}
+           for style in ("pop", "carved", "blocks") for way, turn in (("across", 0), ("down", 90))},
         "clear": {"size": [1400, 800], "picture": "🥚", "draw": "dots", "inks": NIGHT, "at": {"tall": 1.2}, "clear": RING, "see": ON_RING + IN_RING},
         **{f"dots {c}": {"size": [1400, 800], "picture": "🥚", "draw": "dots", "inks": NIGHT, "at": {"tall": .9}, "coarse": c} for c in (1, 2)},
         **{style: {"size": [900, 700], "picture": "🗿", "draw": style, "at": {"wide": .5}, "say": "BICYCLE NIGHT", "shadow": False} for style in STYLES},
@@ -160,6 +165,16 @@ class Printed(unittest.TestCase):
         self.assertGreater(red, blue, "part of it was printed in the second colour, which is blue")
         self.assertEqual(self.made["plain drawing"]["tinted"], 0)
 
+    def test_what_runs_off_the_edge_goes_on_to_the_edge(self):
+        """The shifted colour, the shadow and the outline all used to end where the board does, as if the thing stopped there."""
+        for name, m in self.made.items():
+            if not m["ends"]:
+                continue
+            start, middle, end = m["ends"]
+            for which, strip in (("start", start), ("end", end)):
+                with self.subTest(f"{name}, {which}"):
+                    self.assertLess(max(abs(a - b) for a, b in zip(strip, middle)), 3.5)
+
     def test_the_ground_comes_as_a_picture_of_its_own(self):
         self.assertEqual(self.made["drawing"]["ground"], [1000, 1000, 0])
         self.assertIsNone(self.made["snail"]["ground"])
@@ -207,6 +222,13 @@ class Command(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual({p.name for p in (self.tmp / "out").iterdir()}, {"kettle.png", "kettle-ground.png", "snail.png"})
         self.assertEqual([self.size(n) for n in ("kettle.png", "kettle-ground.png", "snail.png")], [(900, 600)] * 3)
+
+    def test_a_piece_can_change_one_ink_and_keep_the_rest(self):
+        file = self.tmp / "pieces.json"
+        file.write_text(json.dumps({"inks": {"dark": "#0d0b08", "light": "#fff2d6"}, "pieces": [{"picture": "🐌", "inks": {"paper": "#ffcb1f", "spot": "#e5311d"}}, {"picture": "🐌"}]}), encoding="utf-8")
+        own, shared = tool.pieces_from(file)
+        self.assertEqual(own["inks"], {"dark": "#0d0b08", "light": "#fff2d6", "paper": "#ffcb1f", "spot": "#e5311d"})
+        self.assertEqual(shared["inks"], {"dark": "#0d0b08", "light": "#fff2d6"})
 
     def test_trimmed_it_says_where_it_goes(self):
         done = self.run_it({"name": "snail", "size": [900, 600], "picture": "🐌", "draw": "carved", "inks": INKS, "at": {"x": .7, "wide": .3}, "shadow": False}, "--trim")

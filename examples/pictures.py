@@ -13,7 +13,8 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 SITES = HERE.parent / "tests" / "sites"
-sys.path.insert(0, str(HERE.parent / "skill" / "medium-first-design" / "scripts"))
+SCRIPTS = HERE.parent / "skill" / "medium-first-design" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 from eye import Browser, Tab  # noqa: E402
 
 DRAW = r"""
@@ -58,10 +59,17 @@ def main():
             save(f"website/{name}.webp", [{"png": png, "x": 0, "y": 0, "w": 960, "h": 600}], 960, 600)
 
         with tempfile.TemporaryDirectory() as folder:
-            subprocess.run([sys.executable, str(HERE.parent / "skill" / "medium-first-design" / "scripts" / "poster.py"), str(HERE / "quick" / "bread.json"),
+            subprocess.run([sys.executable, str(SCRIPTS / "poster.py"), str(HERE / "quick" / "bread.json"),
                             "--out", folder, "--sheet", "post", "--past", str(pathlib.Path(folder) / "past.json")], check=True, stdout=subprocess.DEVNULL)
             save("quick/posters.webp", [{"png": base64.b64encode((pathlib.Path(folder) / f"{n + 1}-post.png").read_bytes()).decode(), "x": 540 * n, "y": 0, "w": 520, "h": 650}
                                         for n in range(3)], 1600, 650, .8)
+
+        # The cover and the whole app at the top, and the three parts under them
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, str(HERE / "shed" / "make.py"), folder], check=True, stdout=subprocess.DEVNULL)
+            save("shed/boards.webp", [{"png": base64.b64encode((pathlib.Path(folder) / f"{name}.png").read_bytes()).decode(), "x": x, "y": y, "w": w, "h": h}
+                                      for name, x, y, w, h in (("cover", 0, 0, 710, 555), ("all", 730, 0, 987, 555), ("hold", 0, 575, 559, 314),
+                                                               ("home", 579, 575, 559, 314), ("lend", 1158, 575, 559, 314))], 1717, 889, .8)
 
         for letter, png in zip("abc", take(browser, HERE / "taste" / "how-full.html", "svg", (1200, 344), scale=2)):
             save(f"taste/{letter}.webp", [{"png": png, "x": 0, "y": 0, "w": 640, "h": 400}], 640, 400)

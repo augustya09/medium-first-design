@@ -1,0 +1,4 @@
+{"size": [1616, 1264],
+ "inks": {"paper": "#e5311d", "dark": "#0d0b08", "light": "#fff2d6", "spot": "#ffb400"},
+ "pieces": [
+  {"name": "lock", "picture": "lock.svg", "draw": "carved", "at": {"x": 0.5, "y": 0.5, "wide": 0.86}, "ground": "echo"}]}

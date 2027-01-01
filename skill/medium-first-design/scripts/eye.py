@@ -221,6 +221,7 @@ class Browser:
         flags = ["--headless=new", "--hide-scrollbars", "--mute-audio",
                  "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                  "--disable-background-networking", "--force-color-profile=srgb",
+                 "--disable-features=AsyncDns",  # ask the computer for addresses: on some connections Chrome's own way takes 3 seconds for each
                  "--remote-debugging-port=0", f"--user-data-dir={self.profile}"]
         if sys.platform.startswith("linux") and os.geteuid() == 0:
             flags.append("--no-sandbox")  # Chrome won't start as root in a container otherwise
@@ -751,11 +752,12 @@ def _box_of(t, boxes):
 
 
 def _canvas(seen_page, medium, rules, boxes, add):
+    def on(t, box):  # how much of it is on this one. A line that runs into the next canvas belongs to the one most of it is on
+        return max(0, min(t["x"] + t["w"], box[0] + box[2]) - max(t["x"], box[0])) * max(0, min(t["y"] + t["h"], box[1] + box[3]) - max(t["y"], box[1]))
     for n, box in enumerate(boxes, 1):
         left, top, w, h = box
         label = f"canvas {n}" if len(boxes) > 1 else ""
-        mine = [t for t in seen_page["texts"] if not t["decor"]
-                and t["x"] < left + w and t["x"] + t["w"] > left and t["y"] < top + h and t["y"] + t["h"] > top]
+        mine = [t for t in seen_page["texts"] if not t["decor"] and on(t, box) and max(boxes, key=lambda b: on(t, b)) is box]
         for t in mine:
             words = f"“{t['text'][:40]}”"
             if t["x"] < left - 1 or t["y"] < top - 1 or t["x"] + t["w"] > left + w + 1 or t["y"] + t["h"] > top + h + 1:
@@ -1155,7 +1157,7 @@ def boards(browser, pictures, out, cover=None, page="#ffffff"):
         rows = "".join("<div style='display:flex;gap:12px;margin-bottom:20px'>" + "".join(
             f"<div style='width:{w}px;height:{round(w * 158 / 202)}px;overflow:hidden;background:{colour}'>" + (f"<img src='{cover_url}' style='width:100%;height:100%;object-fit:cover'>" if n == 1 else "") + "</div>"
             for n, colour in enumerate(("#c9c4ba", "#fff", "#3a4048"))) + "</div>" for w in PORTFOLIO["covers"])
-        compose(browser, f"<div style='background:#fff;padding:16px 16px 0'>{rows}</div>", 3 * PORTFOLIO["covers"][0] + 24 + 64, out / "cover.png")
+        compose(browser, f"<div style='background:#fff;padding:16px 16px 1px'>{rows}</div>", 3 * PORTFOLIO["covers"][0] + 24 + 64, out / "cover.png")
         files.append(str(out / "cover.png"))
     return {"findings": findings, "files": files, "windows": windows}
 

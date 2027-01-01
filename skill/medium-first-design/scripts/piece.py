@@ -66,7 +66,7 @@ def pieces_from(path):
         raise EyeError(f"There are no pieces in {path}")
     names, pieces = set(), []
     for i, piece in enumerate(found, 1):
-        piece = {**shared, **piece}
+        piece = {**shared, **piece, "inks": {**(shared.get("inks") or {}), **(piece.get("inks") or {})}}  # one colour of its own, and it keeps the others
         name = re.sub(r"[^\w-]+", "-", str(piece.get("name") or f"piece-{i}")).strip("-") or f"piece-{i}"
         while name in names:
             name += "-2"

@@ -6,7 +6,7 @@ It's the picture half of a quick poster (`quick.md`), at any size and with nothi
 
 ## 1. Lock what stays
 
-First write down what isn't allowed to change, in pixels: where each screen or photo sits, how big it is, the words and their size. Put the last version in a folder of its own. At the end, prove it: `eye.py same before.png after.png --box 240,420,560,1160`, with a box for each part.
+First write down what isn't allowed to change, in pixels: where each screen or photo sits, how big it is, the words and their size. Put the last version in a folder of its own. At the end, prove it: `eye.py same before.png after.png --box 240,420,560,1160`, with a box for each part, kept inside a phone's rounded corners.
 
 ## 2. Choose the object
 
@@ -44,7 +44,7 @@ Every piece is saved as a see-through picture the size of the board, so it goes 
 
 | | |
 |---|---|
-| `picture`, `draw`, `inks` | As in `quick.md`. `draw` can also be `"shadow"`: nothing but the shadow it throws, to lay over something else |
+| `picture`, `draw`, `inks` | As in `quick.md`. `draw` can also be `"shadow"`: nothing but the shadow it throws, to lay over something else. For a set, share the dark and light inks at the top, and give each piece its own `paper` and `spot` |
 | `at` | `x` and `y` say where its middle goes, and `wide` or `tall` how big it is before it's turned, as shares of the board. 0.5 is halfway. It may run off the edge. Also `turn`, in degrees, and `"flip": true` |
 | `ground` | What's behind it, by the names in `quick.md`, as a second picture: `snail-ground.png`. With "dots" and "lines" it's more of the same, out to the edges. `tint` is its second colour |
 | `shadow` | `false`, or right, down, softness and strength: `[32, 38, 15, 0.84]` |
@@ -64,7 +64,7 @@ From the back: the ground, the object, the thing you're showing, the words.
 - **Over it or under it, never woven through.** A phone lying on a hand is clear at once, and both can still be moved. Fingers cut to fit round a phone never quite do. If something has to come in front, like the front of a box with phones standing in it, make that a second piece.
 - **Throw a shadow from one onto the other,** in the same dots. For a phone, that's a piece with `"draw": "shadow"` and `{"drawing": "<svg …>"}` with one rounded box in it, given the phone's own size, place and turn. This is what puts the two in one world.
 - **Grain belongs to the print.** Keep it off screens and photos.
-- **Words on top of a print** need a dark outline, an eighth as thick as the capitals are high, and a hard shadow, a twelfth to the right and a tenth down. A light colour alone swims.
+- **Words on top of a print** need a dark outline, an eighth as thick as the capitals are high, and a hard shadow, a twelfth to the right and a tenth down. A light colour alone swims. On the bare ground, plain dark ink is enough, and it looks more printed than an outline does.
 
 In Figma, each piece is a picture layer of its own (`figma.md`). Don't send a whole board as one picture.
 
@@ -80,9 +80,11 @@ For anything without an emoji, draw it flat, as an SVG: black lines, white insid
 
 | You see | Do this |
 |---|---|
-| A sliver of ground between the object and a word, or between two fingers | Close it with the dark ink, or open it up. A gap that small looks like an accident |
+| A sliver of ground between the object and a word, round a phone, or between two fingers | Close it with the dark ink, or open it up. A gap that small looks like an accident |
 | Dots that stop at a box round the words | Give it the words with `clear`, so that they stop at the letters |
 | Pale words that swim | The outline and the shadow, as above |
+| A letter that reads as another one: a stencil L that looks like "I." | That one letter, from the plain version of the same typeface |
+| A black phone that disappears into its own shadow | A thin, paler edge round it |
 | A shadow or a finger on a price, a date or a button | Move the object or its light. Never the screen |
 | An outline that ends just inside the edge of the board | Push the object well over the edge, or pull it clear |
 | A thin part that fades out | `least`, or a style with an outline: "pop", "chrome" |

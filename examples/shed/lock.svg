@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1240"><g stroke="#000" stroke-width="16" stroke-linejoin="round">
+<path fill="#fff" d="M260 640V420Q260 20 690 20T1120 420V500H950V420Q950 190 690 190T430 420V640Z"/>
+<rect x="225" y="560" width="240" height="90" rx="20" fill="#fff"/><rect x="915" y="560" width="240" height="90" rx="20" fill="#fff"/>
+<rect x="8" y="610" width="1484" height="622" rx="80" fill="#ffb400"/></g></svg>

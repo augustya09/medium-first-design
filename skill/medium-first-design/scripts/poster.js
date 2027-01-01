@@ -416,7 +416,7 @@ const poster = (() => {
   }
   const fallen = (x, dx, dy, r, much) => {  // the shadow it throws, moved and softened, as a value from 0 to 1 anywhere on the sheet
     const { m, w, h } = x.T, a = new Float32Array(w * h), ox = Math.round(dx / C), oy = Math.round(dy / C)
-    for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { const p = u - ox, q = y - oy; if (p >= 0 && q >= 0 && p < w && q < h && m[q * w + p]) a[y * w + u] = much }
+    for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { if (m[clamp(y - oy, 0, h - 1) * w + clamp(u - ox, 0, w - 1)]) a[y * w + u] = much }        // a thing that runs off the sheet throws one from out there too
     return sampler(blur(a, w, h, r / C), w, h, 1 / C)
   }
   const push = (g, x, raw, vp, back, inks, close = 9, line = 0) => {     // the sides of a shape that sticks out of one far point, with a dark line round it all if you want one. `raw` has a value for every pixel; back is how far away the far end is
@@ -490,11 +490,12 @@ const poster = (() => {
     blocks(g, x) {                          // big square dots, pushed out of a far point
       const { W, H, K, cell: c, x0, y0, cols, rows, F1 } = x, kind = new Uint8Array(cols * rows)
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        let a = 0, l = 0, s = 0, n = 0; for (let v = .1; v < 1; v += .2) for (let u = .1; u < 1; u += .2) { const X = x0 + (i + u) * c | 0, Y = y0 + (j + v) * c | 0; n++; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const q = (Y * W + X) * 4; if (F1[q + 3] > 127) { a++; l += F1[q]; s += F1[q + 2] > 127 ? 1 : 0 } }
+        let a = 0, l = 0, s = 0, n = 0; for (let v = .1; v < 1; v += .2) for (let u = .1; u < 1; u += .2) { const X = x0 + (i + u) * c | 0, Y = y0 + (j + v) * c | 0; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; n++; const q = (Y * W + X) * 4; if (F1[q + 3] > 127) { a++; l += F1[q]; s += F1[q + 2] > 127 ? 1 : 0 } }
         if (a > n * .5) kind[j * cols + i] = x.typed ? (l / a < 60 ? 1 : s / a > .5 ? 4 : l / a < 200 ? 3 : 2) : s / a > .5 ? 4 : l / a < 62 ? 1 : l / a < 118 ? 3 : 2
       }
       const k = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows ? kind[j * cols + i] : 0
-      if (!x.typed) { const edge = []; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j) && !(k(i - 1, j) && k(i + 1, j) && k(i, j - 1) && k(i, j + 1))) edge.push(j * cols + i); edge.forEach(i => kind[i] = 1) }
+      const { T } = x, on1 = (i, j) => k(i < 0 && T.x0 < C ? 0 : i >= cols && T.x1 > W - C ? cols - 1 : i, j < 0 && T.y0 < C ? 0 : j >= rows && T.y1 > H - C ? rows - 1 : j)       // where it runs off the sheet there's no outline
+      if (!x.typed) { const edge = []; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j) && !(on1(i - 1, j) && on1(i + 1, j) && on1(i, j - 1) && on1(i, j + 1))) edge.push(j * cols + i); edge.forEach(i => kind[i] = 1) }
       const { w, h } = x, on = new Float32Array(w * h), px = v => Math.round(v * K); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (k(i, j)) for (let y = Math.max(0, px(y0 + j * c)); y < Math.min(h, px(y0 + (j + 1) * c)); y++) on.fill(1, y * w + clamp(px(x0 + i * c), 0, w), y * w + clamp(px(x0 + (i + 1) * c), 0, w))
       push(g, x, on, x.vp, .72, x.sides, Math.min(9, c * .4))
       const inks = [null, css(x.dark), css(x.lite), css(blend(x.lite, x.spot, .24)), css(x.spot)]
@@ -502,11 +503,11 @@ const poster = (() => {
     },
     pop(g, x) {                             // flat inks, thick lines and printer's dots, with the colour a little out of place
       const im = g.getImageData(0, 0, x.w, x.h), d = im.data, F = x.F, K = x.K, { dark, lite, spot } = x, sx = Math.round(9 * K), sy = Math.round(7 * K), dx = Math.round(26 * K), dy = Math.round(30 * K), off = 4 * Math.ceil(2 * K), dot = screen(15, 30, K), fall = x.night ? blend(spot, dark, .35) : dark
-      const at = (u, y) => u >= 0 && y >= 0 && u < x.w && y < x.h ? (y * x.w + u) * 4 : -1
+      const at = (u, y) => (clamp(y, 0, x.h - 1) * x.w + clamp(u, 0, x.w - 1)) * 4        // past the edge there's more of what's at the edge, or the colour that's out of place would stop short of it
       for (let y = 0; y < x.h; y++) for (let u = 0; u < x.w; u++) {
         const i = (y * x.w + u) * 4, put = (c, a) => { for (let k = 0; k < 3; k++) d[i + k] += (c[k] - d[i + k]) * a }, s0 = at(u - dx, y - dy), p0 = at(u + sx, y + sy)
-        if (s0 >= 0 && F[s0 + 3] > 60) put(fall, soft(.3, .7, F[s0 + 3] / 255))
-        if (p0 >= 0 && F[p0 + 3] > 60) {
+        if (F[s0 + 3] > 60) put(fall, soft(.3, .7, F[s0 + 3] / 255))
+        if (F[p0 + 3] > 60) {
           const a = soft(.3, .7, F[p0 + 3] / 255), L = F[p0] / 255, spots = n => F[p0 - n + 2] > 127 && F[p0 + n + 2] > 127, two = F[p0 + 2] > 127 || spots(off) || spots(off * x.w), q = dot(u, y), line = L < .07 || F[p0 - off] < 17 || F[p0 + off] < 17 || F[p0 - off * x.w] < 17 || F[p0 + off * x.w] < 17
           if (!x.photo && line) put(spot, a)
           else if (x.photo) put(L < .52 ? spot : lite, a), L >= .52 && put(spot, a * soft(-.06, .06, clamp((.80 - L) * 2.6) - q * .94 - .02))

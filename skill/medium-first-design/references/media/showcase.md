@@ -26,7 +26,7 @@ The work is done. This is a new piece, about the work, and it's met in a way the
 
 **The whole of it first. Then one thing at a time. Then stop.**
 
-- **Cover:** one object, and the name. It's seen without the page, so it isn't board 1 made smaller.
+- **Cover:** one object, and the name, best of all where the real thing would have its maker's. It's seen without the page, so it isn't board 1 made smaller.
 - **Board 1: all of it.** Someone who closes the tab here has seen the work, and knows what it is and who it's for.
 - **Three or four more, one thing each.** Choose what's different about the work. Don't give every screen a board.
 
@@ -51,7 +51,7 @@ The first two lines were measured on Behance in December 2026, and the last four
 | A phone | The full width of it, about 390 px |
 | A board | 2800 × 1575. It fits that window, and stays sharp on a good screen |
 | How many | About five. More than six windows of scrolling is a lot to ask |
-| Screens on a board | One phone: a fifth of the board's width. Three: a fifth each. Seven in a row: a ninth each, with one of them bigger |
+| Screens on a board | One phone: a fifth of the board's width. Three: a fifth each, or a little less. Five in a row: a seventh. Seven: a ninth, with one of them bigger |
 | The line on a board | Capitals 50 px high or more. Any less, and nobody can read it on a phone |
 | Cover, Behance | 808 × 632 at least. Make it 1616 × 1264. It's seen 404, 202 and 115 px wide |
 | Dribbble | 1600 px wide or more, and 4:3 if it mustn't be cropped |
@@ -85,7 +85,9 @@ The words go with it in one text file: the title, two sentences, the tags, the t
 python3 <skill folder>/scripts/eye.py boards 1.png 2.png 3.png --cover cover.png --page "#000000" --out <folder>
 ```
 
-It measures them against a laptop's window, and draws three sheets:
+If the boards are a web page, run `eye.py measure` on that first, with `--medium print --size 2800x1575`. It finds words that run off a board.
+
+`boards` measures the pictures against a laptop's window, and draws three sheets:
 
 - `laptop.png`, each board in its window. Give each five seconds. What did it tell you? If two say the same, cut one.
 - `phone.png`. Look at it at actual size, and read every line.

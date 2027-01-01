@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Shedful, five screens</title>
+<!-- A made-up app: one shed of tools for a whole street. Open this page to see all five, or add #wall, #ladder, #mine, #lend or #out to see one. -->
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,500..900&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root { --peg: #c9925a; --hole: #87572b; --ink: #17120d; --tape: #f5e6bd; --paint: #ff5a1f; --plate: #1c3f9e; --chalk: #fffdf5; --floor: #a9a59b }
+  * { box-sizing: border-box; margin: 0 }
+  body { display: flex; flex-wrap: wrap; gap: 32px; padding: 32px; background: #6f7170; font: 500 17px/1.35 Archivo, Arial, sans-serif; color: var(--ink) }
+  body:has(:target) { padding: 0; gap: 0; background: none } body:has(:target) section:not(:target) { display: none }
+  section { position: relative; width: 390px; height: 844px; overflow: hidden; background: var(--peg) }
+  section::before { content: ''; position: absolute; inset: 138px 0 84px; background: radial-gradient(circle at 15px 15px, var(--hole) 3px, #0000 3.6px) 0 0 / 30px 30px }
+  .floor { background: var(--floor) } .floor::before { background: none }
+  h1 { position: absolute; left: 20px; right: 20px; top: 62px; font: 900 40px/1 Archivo; font-stretch: 116%; letter-spacing: -.02em }
+  h1 + p { position: absolute; left: 21px; top: 106px; font-weight: 600 }
+  .bar { position: absolute; inset: 0 0 auto; height: 50px; padding: 19px 30px 0 38px; display: flex; justify-content: space-between; font: 700 16px/1 Archivo }
+  .bar i { width: 25px; height: 12px; border: 1.5px solid; border-radius: 4px; background: linear-gradient(currentcolor, currentcolor) 2px 50% / 16px 6px no-repeat }
+  .tool { position: absolute; overflow: visible; fill: var(--ink); fill-rule: evenodd; filter: drop-shadow(3px 5px 0 #0003) }
+  .tool.out { fill: var(--paint); filter: none }
+  .hook { position: absolute; width: 10px; height: 18px; border: 4px solid #e9e4d8; border-top: 0; border-radius: 0 0 7px 7px; filter: drop-shadow(1px 2px 0 #0005) }
+  .tape { position: absolute; padding: 5px 14px 4px; background: var(--tape); font: 400 17px/1.15 'Permanent Marker'; clip-path: polygon(0 0, 100% 0, 97.5% 20%, 100% 38%, 97.5% 60%, 100% 80%, 98% 100%, 0 100%, 2.5% 80%, 0 60%, 2.5% 38%, 0 18%); white-space: nowrap }
+  nav { position: absolute; inset: auto 0 0; height: 84px; padding: 14px 22px 0; display: flex; justify-content: space-between; background: var(--ink); color: var(--tape); font: 800 17px/1 Archivo }
+  nav b { width: 106px; height: 44px; border-radius: 6px; display: grid; place-items: center; font-weight: 800 } nav b.on { background: var(--tape); color: var(--ink) }
+  .go { position: absolute; left: 20px; right: 20px; height: 60px; border-radius: 6px; background: var(--paint); display: grid; place-items: center; font: 900 21px/1 Archivo }
+  .hold { position: absolute; left: 20px; right: 20px; top: 470px; height: 190px; padding: 18px 16px 0; background: var(--tape); border-radius: 6px } .hold h2 { font: 900 25px/1 Archivo } .hold p { margin-top: 14px; font-weight: 600 }
+  .days { display: flex; justify-content: space-between; margin-top: 16px }
+  .days b { width: 42px; height: 56px; border-radius: 21px; background: #fff7e0; display: grid; place-content: center; text-align: center; font: 800 17px/1.05 Archivo } .days b.on { background: var(--ink); color: var(--tape) } .days b.no { background: none; box-shadow: inset 0 0 0 2px var(--ink); text-decoration: line-through }
+  .tag { position: absolute; left: 150px; right: 20px; height: 178px; background: var(--tape); border-radius: 6px 22px 22px 6px; padding: 18px 18px 0 22px } .tag::after { content: ''; position: absolute; right: 14px; top: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--hole) }
+  .tag h2 { font: 900 25px/1.05 Archivo } .tag p { margin-top: 5px; line-height: 1.25 } .tag b { position: absolute; left: 22px; bottom: 18px; height: 44px; padding: 0 16px; border-radius: 6px; background: var(--ink); color: var(--tape); display: grid; place-items: center; font: 800 16px/1 Archivo }
+  .door { position: absolute; left: 20px; right: 20px; height: 126px; background: var(--tape); border-radius: 6px }
+  .door i { position: absolute; left: 14px; top: 14px; width: 98px; height: 98px; border-radius: 12px; background: var(--plate); box-shadow: inset 0 0 0 4px var(--plate), inset 0 0 0 7px var(--chalk); color: var(--chalk); display: grid; place-items: center; font: 900 50px/1 Archivo }
+  .door h2 { position: absolute; left: 130px; top: 17px; font: 900 23px/1 Archivo } .door p { position: absolute; left: 130px; top: 44px } .door b { position: absolute; left: 130px; bottom: 12px; height: 38px; padding: 0 16px; border-radius: 6px; background: var(--ink); color: var(--tape); display: grid; place-items: center; font: 800 16px/1 Archivo }
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="hammer" viewBox="0 0 80 170"><path d="M34 34H48L50 162Q50 169 41 169Q32 169 32 162ZM4 12H27L32 7H50L55 12Q70 12 78 36Q64 26 54 31L49 42H33L27 37H4Z"/></symbol>
+  <symbol id="saw" viewBox="0 0 250 88"><path d="M66 12L247 28V42L241 38L236 45L230 39L225 47L219 41L214 49L208 43L203 51L197 45L192 53L186 47L181 55L175 49L170 57L164 51L159 59L153 53L148 61L142 55L137 63L131 57L126 65L120 59L115 67L109 61L104 69L98 63L93 71L87 65L82 73L70 74Z"/><path d="M7 22Q3 7 18 7L76 11L78 78L28 82Q9 82 13 63ZM25 26Q25 24 28 24L52 26Q59 27 58 34L56 56Q55 64 46 64L33 65Q25 65 26 56Z"/></symbol>
+  <symbol id="level" viewBox="0 0 262 34"><path d="M5 0H257Q262 0 262 5V29Q262 34 257 34H5Q0 34 0 29V5Q0 0 5 0ZM118 8Q110 8 110 17T118 26H144Q152 26 152 17T144 8ZM40 8A9 9 0 1 0 40.1 8ZM222 8A9 9 0 1 0 222.1 8Z"/><ellipse cx="131" cy="17" rx="8" ry="5"/></symbol>
+  <symbol id="spanner" viewBox="0 0 46 170"><path d="M14 2V21L23 27L32 21V2A21 21 0 0 1 33 41L31 126A19 19 0 1 1 15 126L13 41A21 21 0 0 1 14 2ZM23 137A8 8 0 1 0 23.1 137Z"/></symbol>
+  <symbol id="driver" viewBox="0 0 28 170"><path d="M8 0H20Q26 0 26 8L23 62Q22 70 17 71V148L20 169H8L11 148V71Q6 70 5 62L2 8Q2 0 8 0Z"/></symbol>
+  <symbol id="shears" viewBox="0 0 90 172"><path d="M41 100Q20 52 25 2Q46 42 54 94ZM49 100Q70 52 65 2Q44 42 36 94Z"/><path d="M50 84L63 104Q88 112 84 142Q78 172 60 169Q44 164 48 136L34 100ZM64 116Q58 118 57 138Q56 157 63 158Q71 158 74 140Q76 120 64 116Z"/><path d="M40 84L27 104Q2 112 6 142Q12 172 30 169Q46 164 42 136L56 100ZM26 116Q32 118 33 138Q34 157 27 158Q19 158 16 140Q14 120 26 116Z"/></symbol>
+  <symbol id="drill" viewBox="0 0 150 130"><path d="M0 24H22V17L38 11Q42 5 50 5H114Q126 5 126 17V36Q126 48 116 49L122 92H132Q140 92 140 100V120Q140 128 132 128H84Q76 128 76 120V100Q76 92 84 92H88L83 70H76Q70 60 78 49H50Q42 49 38 43L22 37V30H0Z"/></symbol>
+  <symbol id="ladder" viewBox="0 0 70 410"><path d="M4 0H11Q14 0 14 4V24H56V4Q56 0 59 0H66Q70 0 70 4V406Q70 410 66 410H59Q56 410 56 406V384H14V406Q14 410 11 410H4Q0 410 0 406V4Q0 0 4 0ZM14 34V74H56V34ZM14 84V124H56V84ZM14 134V174H56V134ZM14 184V224H56V184ZM14 234V274H56V234ZM14 284V324H56V284ZM14 334V374H56V334Z"/></symbol>
+  <symbol id="clamp" viewBox="0 0 112 150"><path d="M98 14H40Q10 14 10 44V92Q10 122 40 122H64V126H70V94H42Q36 94 36 88V48Q36 42 42 42H74V52H98ZM74 60H98V68H92V88H106V126H92V134H108V143H64V134H80V126H66V94H80V68H74Z"/></symbol>
+  <symbol id="spade" viewBox="0 0 354 60"><path d="M8 6H40Q50 6 50 16V24H250V5H300Q346 13 354 30Q346 47 300 55H250V36H50V44Q50 54 40 54H8Q0 54 0 46V14Q0 6 8 6ZM12 17V43H38V17Z"/></symbol>
+</defs></svg>
+
+<section id="wall">
+  <div class="bar">9:41<i></i></div><h1>The wall</h1><p>Mill Lane. Ten tools, three out.</p>
+  <svg class="tool" style="left:20px;top:156px;width:70px;height:410px"><use href="#ladder"/></svg>
+  <svg class="tool" style="left:112px;top:152px;width:258px;height:91px"><use href="#saw"/></svg>
+  <svg class="tool" style="left:112px;top:264px;width:258px;height:34px"><use href="#level"/></svg>
+  <svg class="tool" style="left:110px;top:326px;width:80px;height:170px"><use href="#hammer"/></svg>
+  <svg class="tool" style="left:208px;top:326px;width:46px;height:170px"><use href="#spanner"/></svg>
+  <svg class="tool out" style="left:280px;top:324px;width:90px;height:172px"><use href="#shears"/></svg>
+  <svg class="tool out" style="left:108px;top:526px;width:150px;height:130px"><use href="#drill"/></svg>
+  <svg class="tool" style="left:264px;top:524px;width:104px;height:139px"><use href="#clamp"/></svg>
+  <svg class="tool out" style="left:18px;top:684px;width:354px;height:60px"><use href="#spade"/></svg>
+  <svg class="tool" style="left:41px;top:584px;width:15px;height:92px"><use href="#driver"/></svg>
+  <span class="tape" style="left:262px;top:418px;transform:rotate(-5deg)">at no. 9</span><span class="tape" style="left:128px;top:574px;transform:rotate(3deg)">back Sunday</span><span class="tape" style="left:146px;top:699px;transform:rotate(-2deg)">with you</span>
+  <nav><b class="on">Wall</b><b>Mine</b><b>Lend</b></nav>
+</section>
+
+<section id="ladder">
+  <div class="bar">9:41<i></i></div><h1>Ladder</h1><p>Three metres. It lives at number 14.</p>
+  <svg class="tool" viewBox="0 0 410 70" style="left:22px;top:196px;width:656px;height:112px"><g transform="translate(0 70) rotate(-90)"><use href="#ladder" width="70" height="410"/></g></svg>
+  <i class="hook" style="left:66px;top:184px"></i><i class="hook" style="left:322px;top:184px"></i>
+  <span class="tape" style="left:20px;top:360px;transform:rotate(-2deg);font-size:22px">Third rung creaks.<br>It's fine. Ruth, no. 14</span>
+  <div class="hold"><h2>Hold it from Thursday</h2><div class="days"><b class="no">M</b><b class="no">T</b><b>W</b><b class="on">T</b><b class="on">F</b><b class="on">S</b><b>S</b></div><p>Three days. Back by Saturday night.</p></div>
+  <div class="go" style="top:680px">Take it down</div>
+  <nav><b class="on">Wall</b><b>Mine</b><b>Lend</b></nav>
+</section>
+
+<section id="mine">
+  <div class="bar">9:41<i></i></div><h1>With you</h1><p>One thing to hang back.</p>
+  <svg class="tool" viewBox="0 0 60 354" style="left:44px;top:158px;width:68px;height:400px"><g transform="translate(60 0) rotate(90)"><use href="#spade" width="354" height="60"/></g></svg>
+  <div class="tag" style="top:172px"><h2>Spade</h2><p>Back tonight.<br>Wipe the blade first.</p><b>Hang it back</b></div>
+  <span class="tape" style="left:160px;top:404px;transform:rotate(-3deg);font-size:20px">Mind the handle!<br>Omar, no. 3</span>
+  <div class="door" style="top:600px"><i>14</i><h2>Ladder</h2><p>Yours from Thursday</p><b>Knock on 14</b></div>
+  <nav><b>Wall</b><b class="on">Mine</b><b>Lend</b></nav>
+</section>
+
+<section id="lend" class="floor">
+  <div class="bar">9:41<i></i></div><h1>Hang one up</h1><p>Lay it on the floor. We'll draw round it.</p>
+  <svg viewBox="0 0 390 600" style="position:absolute;left:0;top:140px;width:390px;height:520px">
+    <g fill="none" stroke="#8f8b80" stroke-width="3"><path d="M0 330H390M250 0V330M120 330V600"/></g>
+    <g transform="translate(86 38) scale(2.75)"><g fill="none" stroke="#fffdf5" stroke-width="7" stroke-linejoin="round" stroke-dasharray="9 1.4"><use href="#hammer" width="80" height="170"/></g><use href="#hammer" width="80" height="170" fill="#17120d"/></g>
+  </svg>
+  <span class="tape" style="left:206px;top:470px;transform:rotate(-4deg);font-size:20px">whose is it?</span>
+  <div class="go" style="top:680px">Draw round it</div>
+  <nav><b>Wall</b><b>Mine</b><b class="on">Lend</b></nav>
+</section>
+
+<section id="out">
+  <div class="bar">9:41<i></i></div><h1>Who has it</h1><p>Three out. All of them are on Mill Lane.</p>
+  <div class="door" style="top:156px"><i>9</i><h2>Shears</h2><p>Back tonight</p><b>Knock on 9</b></div>
+  <div class="door" style="top:298px"><i>3</i><h2>Drill</h2><p>Back Sunday</p><b>Knock on 3</b></div>
+  <div class="door" style="top:440px"><i>22</i><h2>Spade</h2><p>With you, back tonight</p><b>Hang it back</b></div>
+  <span class="tape" style="left:26px;top:604px;transform:rotate(-2deg);font-size:22px">Need one tomorrow?<br>Ask before nine.</span>
+  <nav><b class="on">Wall</b><b>Mine</b><b>Lend</b></nav>
+</section>
+</html>

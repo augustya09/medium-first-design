@@ -1,0 +1,12 @@
+{"size": [2800, 1575],
+ "inks": {"dark": "#0d0b08", "light": "#fff2d6"},
+ "pieces": [
+  {"name": "ladder", "picture": "ladder.svg", "draw": "pop", "at": {"x": 0.5, "y": 0.3927, "wide": 1.0714}, "ground": "stripes", "inks": {"paper": "#1d9a63", "spot": "#ffb400"}},
+  {"name": "clamp", "picture": "clamp.svg", "draw": "chrome", "at": {"x": 0.7143, "y": 0.4127, "wide": 0.5443}, "ground": "rays", "inks": {"paper": "#ff6a1f", "spot": "#2456c8"}},
+  {"name": "magnet", "picture": "🧲", "draw": "lines", "at": {"x": 0.335, "y": 0.5, "tall": 1.15}, "ground": "plain", "inks": {"paper": "#ffcb1f", "spot": "#e5311d"}},
+  {"name": "hammer", "picture": "🔨", "draw": "banknote", "at": {"x": 0.475, "y": 0.4571, "tall": 0.9524}, "ground": "echo", "inks": {"paper": "#2b6fe0", "spot": "#ff8a1f"}},
+  {"name": "clamp-phone-1", "picture": "phone.svg", "draw": "shadow", "at": {"x": 0.6786, "y": 0.5587, "wide": 0.1929}, "inks": {"paper": "#ff6a1f", "spot": "#2456c8"}},
+  {"name": "magnet-phone-1", "picture": "phone.svg", "draw": "shadow", "at": {"x": 0.2286, "y": 0.5079, "wide": 0.1536, "turn": -7}, "inks": {"paper": "#ffcb1f", "spot": "#e5311d"}},
+  {"name": "magnet-phone-2", "picture": "phone.svg", "draw": "shadow", "at": {"x": 0.4036, "y": 0.4921, "wide": 0.1536, "turn": 5}, "inks": {"paper": "#ffcb1f", "spot": "#e5311d"}},
+  {"name": "magnet-phone-3", "picture": "phone.svg", "draw": "shadow", "at": {"x": 0.5786, "y": 0.5079, "wide": 0.1536, "turn": -4}, "inks": {"paper": "#ffcb1f", "spot": "#e5311d"}},
+  {"name": "hammer-phone-1", "picture": "phone.svg", "draw": "shadow", "at": {"x": 0.8107, "y": 0.4889, "wide": 0.1857, "turn": 5}, "inks": {"paper": "#2b6fe0", "spot": "#ff8a1f"}}]}

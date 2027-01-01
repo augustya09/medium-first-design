@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shedful, a cover and four boards</title>
+<!-- From the back: the ground, the object, the phone's shadow, the phone, the words. The prints come from pieces.json and cover.json, the screens from screens.html. -->
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil:wght@900&family=Big+Shoulders:wght@900&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #0d0b08 }
+  section { position: relative; width: 2800px; height: 1575px; overflow: hidden }
+  #cover { width: 1616px; height: 1264px }
+  section > img { position: absolute; inset: 0; width: 100%; height: 100% }
+  .dark { position: absolute; left: 0; width: 100%; background: #0d0b08 } /* between the rungs: slivers of green there look like an accident */
+  .phone { position: absolute; left: var(--x); top: var(--y); width: var(--w); aspect-ratio: 418 / 872; translate: -50% -50%; rotate: var(--turn, 0deg); padding: calc(var(--w) * .0335); border-radius: calc(var(--w) * .148); background: #0d0b08; box-shadow: inset 0 0 0 calc(var(--w) * .008) #5b544a }
+  .phone img { display: block; width: 100%; border-radius: calc(var(--w) * .115) }
+  h2 { position: absolute; font: 900 var(--size)/.98 'Big Shoulders Stencil'; text-box: trim-both cap alphabetic; text-transform: uppercase; white-space: nowrap; color: #0d0b08 }
+  h2 b { font-family: 'Big Shoulders' } /* the stencil cuts its L in two, and then Shedful reads as Shedfui. with a full stop. This is the whole one, from the same family */
+  .pressed { text-shadow: .012em .016em #fff2d6 }
+</style>
+
+<section id="cover" data-canvas>
+  <img src="pieces/lock-ground.png" alt=""><img src="pieces/lock.png" alt="An open padlock">
+  <h2 class="pressed" style="--size: 351px; left: 218px; top: 770px">Shedfu<b>l</b></h2>
+</section>
+
+<section id="all" data-canvas>
+  <img src="pieces/ladder-ground.png" alt=""><i class="dark" style="top: 130px; height: 980px"></i><img src="pieces/ladder.png" alt="A ladder on its side">
+  <div class="phone" style="--x: 352px; --y: 618px; --w: 380px"><img src="screens/wall.png" alt="Every tool on the wall. Three are out"></div>
+  <div class="phone" style="--x: 876px; --y: 618px; --w: 380px"><img src="screens/ladder.png" alt="A ladder, and the days to hold it"></div>
+  <div class="phone" style="--x: 1400px; --y: 618px; --w: 380px"><img src="screens/mine.png" alt="What you have, and what's coming to you"></div>
+  <div class="phone" style="--x: 1924px; --y: 618px; --w: 380px"><img src="screens/out.png" alt="Who has what"></div>
+  <div class="phone" style="--x: 2448px; --y: 618px; --w: 380px"><img src="screens/lend.png" alt="Drawing round a hammer"></div>
+  <h2 style="--size: 192px; left: 141px; top: 1326px">One shed for the who<b>l</b>e street</h2>
+</section>
+
+<section id="hold" data-canvas>
+  <img src="pieces/clamp-ground.png" alt=""><img src="pieces/clamp.png" alt="A clamp"><img src="pieces/clamp-phone-1.png" alt="">
+  <div class="phone" style="--x: 1900px; --y: 880px; --w: 540px"><img src="screens/ladder.png" alt="A ladder, and the days to hold it"></div>
+  <h2 style="--size: 276px; left: 110px; top: 681px">Hold it<br>ti<b>ll</b><br>Saturday</h2>
+</section>
+
+<section id="home" data-canvas>
+  <img src="pieces/magnet-ground.png" alt=""><img src="pieces/magnet.png" alt="A magnet"><img src="pieces/magnet-phone-1.png" alt=""><img src="pieces/magnet-phone-2.png" alt=""><img src="pieces/magnet-phone-3.png" alt="">
+  <div class="phone" style="--x: 640px; --y: 800px; --w: 430px; --turn: -7deg"><img src="screens/wall.png" alt="Every tool on the wall"></div>
+  <div class="phone" style="--x: 1130px; --y: 775px; --w: 430px; --turn: 5deg"><img src="screens/mine.png" alt="What you have"></div>
+  <div class="phone" style="--x: 1620px; --y: 800px; --w: 430px; --turn: -4deg"><img src="screens/out.png" alt="Who has what"></div>
+  <h2 style="--size: 243px; left: 2015px; top: 452px">It a<b>ll</b><br>comes<br>home</h2>
+</section>
+
+<section id="lend" data-canvas>
+  <img src="pieces/hammer-ground.png" alt=""><img src="pieces/hammer.png" alt="A hammer"><img src="pieces/hammer-phone-1.png" alt="">
+  <div class="phone" style="--x: 2270px; --y: 770px; --w: 520px; --turn: 5deg"><img src="screens/lend.png" alt="Drawing round a hammer"></div>
+  <h2 style="--size: 219px; left: 110px; top: 1072px">Got a hammer?<br>Hang it up</h2>
+</section>
+</html>
